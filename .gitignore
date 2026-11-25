@@ -1,0 +1,17 @@
+/node_modules
+/.next/
+/out/
+/build
+/coverage
+.DS_Store
+*.pem
+npm-debug.log*
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+/storage
+/backups
+/.idea
+/.claude/settings.local.json

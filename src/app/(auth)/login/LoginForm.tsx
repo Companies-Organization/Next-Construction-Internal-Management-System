@@ -1,0 +1,71 @@
+'use client';
+import { zodResolver } from '@hookform/resolvers/zod';
+import Alert from '@mui/material/Alert';
+import Button from '@mui/material/Button';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { FormPasswordField, FormTextField } from '@/components/form/fields';
+import { t } from '@/lib/strings/en';
+import { loginSchema, type LoginInput } from '@/lib/validation/auth';
+import { loginAction } from '../actions';
+
+export function LoginForm({ next }: { next?: string }) {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [redirecting, setRedirecting] = useState(false);
+  const { control, handleSubmit, formState } = useForm<LoginInput>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { identifier: '', password: '', next },
+  });
+
+  const onSubmit = handleSubmit(async (values) => {
+    setError(null);
+    const res = await loginAction(values);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setRedirecting(true);
+    router.replace(res.data.redirectTo);
+    router.refresh();
+  });
+
+  return (
+    <form onSubmit={onSubmit} noValidate>
+      <Stack spacing={2.25}>
+        {error ? <Alert severity="error">{error}</Alert> : null}
+        <FormTextField
+          control={control}
+          name="identifier"
+          label={t.auth.identifier}
+          placeholder={t.auth.identifierPh}
+          autoComplete="username"
+          autoCapitalize="none"
+          autoFocus
+        />
+        <FormPasswordField
+          control={control}
+          name="password"
+          label={t.auth.password}
+          placeholder={t.auth.passwordPh}
+          autoComplete="current-password"
+        />
+        <Typography variant="body2" color="text.secondary">
+          {t.auth.forgotHint}
+        </Typography>
+        <Button
+          type="submit"
+          variant="contained"
+          size="large"
+          fullWidth
+          loading={formState.isSubmitting || redirecting}
+        >
+          {t.auth.signIn}
+        </Button>
+      </Stack>
+    </form>
+  );
+}

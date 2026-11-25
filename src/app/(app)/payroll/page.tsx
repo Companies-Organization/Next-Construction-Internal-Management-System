@@ -1,0 +1,11 @@
+import type { Metadata } from 'next';
+import { t } from '@/lib/strings/en';
+import { requirePageRole } from '@/server/auth/require-role';
+import { PayrollPage } from './PayrollPage';
+
+export const metadata: Metadata = { title: t.payroll.title };
+
+export default async function Page() {
+  await requirePageRole(['ADMIN']);
+  return <PayrollPage />;
+}

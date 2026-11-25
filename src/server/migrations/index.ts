@@ -1,0 +1,19 @@
+import { AddSuppliers1795619862004 } from './1795619862004-AddSuppliers';
+import { AddPayroll1795616545991 } from './1795616545991-AddPayroll';
+import { AddAttendance1795613627774 } from './1795613627774-AddAttendance';
+import { AddMachines1795611735027 } from './1795611735027-AddMachines';
+import { AddSites1795605527927 } from './1795605527927-AddSites';
+import { AddClients1795603749184 } from './1795603749184-AddClients';
+import { AddEmployees1795599572353 } from './1795599572353-AddEmployees';
+import { InitAuth1795590758893 } from './1795590758893-InitAuth';
+// Register every migration here, in order. `npm run db:migration:generate <Name>` appends automatically.
+export const migrations = [
+  InitAuth1795590758893,
+  AddEmployees1795599572353,
+  AddClients1795603749184,
+  AddSites1795605527927,
+  AddMachines1795611735027,
+  AddAttendance1795613627774,
+  AddPayroll1795616545991,
+  AddSuppliers1795619862004,
+];

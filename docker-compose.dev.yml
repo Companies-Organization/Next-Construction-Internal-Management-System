@@ -1,0 +1,24 @@
+# Development only: PostgreSQL 16. The app runs on the host with `npm run dev`.
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: nextcon-db-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nextcon
+      POSTGRES_USER: nextcon
+      POSTGRES_PASSWORD: nextcon_dev_password
+      TZ: Asia/Colombo
+      PGTZ: Asia/Colombo
+    ports:
+      - '5433:5432'
+    volumes:
+      - nextcon_pg_dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U nextcon -d nextcon']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  nextcon_pg_dev:
