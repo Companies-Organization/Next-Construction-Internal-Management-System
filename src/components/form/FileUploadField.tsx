@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from '@/lib/http/api-fetch';
 import CloudUploadOutlined from '@mui/icons-material/CloudUploadOutlined';
 import DeleteOutline from '@mui/icons-material/DeleteOutline';
 import PictureAsPdfOutlined from '@mui/icons-material/PictureAsPdfOutlined';
@@ -61,7 +62,7 @@ export function FileUploadField<T extends FieldValues>({
             const body = new FormData();
             body.set('file', file);
             body.set('purpose', purpose);
-            const res = await fetch('/api/files', { method: 'POST', body });
+            const res = await apiFetch('/api/files', { method: 'POST', body });
             const json = (await res.json()) as { id?: string; mimeType?: string; error?: string };
             if (!res.ok || !json.id) throw new Error(json.error ?? t.files.failed);
             setIsPdf((m) => ({ ...m, [json.id!]: json.mimeType === 'application/pdf' }));
@@ -104,6 +105,8 @@ export function FileUploadField<T extends FieldValues>({
                   ) : (
                     // eslint-disable-next-line @next/next/no-img-element -- private, auth-checked file
                     <img
+                      loading="lazy"
+                      decoding="async"
                       src={fileUrl(id)}
                       alt=""
                       onError={() => setIsPdf((m) => ({ ...m, [id]: true }))}

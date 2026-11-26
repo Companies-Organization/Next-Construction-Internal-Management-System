@@ -3,8 +3,9 @@ import type { ActionResult } from '@/lib/action-result';
 import { changePasswordSchema } from '@/lib/validation/auth';
 import { runAction } from '@/server/actions/safe-action';
 import { requireRole } from '@/server/auth/require-role';
-import { getClientIp, setSessionCookie } from '@/server/auth/session';
+import { getClientIp, setAccessCookie, tokenSettings } from '@/server/auth/session';
 import { getDataSource } from '@/server/db/data-source';
+import { reissueAccess } from '@/server/services/token.service';
 import { changeOwnPassword } from '@/server/services/user.service';
 
 export async function changePasswordAction(raw: unknown): Promise<ActionResult<undefined>> {
@@ -23,9 +24,15 @@ export async function changePasswordAction(raw: unknown): Promise<ActionResult<u
       input.currentPassword,
       input.newPassword,
       actor,
+      user.sessionId,
     );
-    // Old sessions (other devices) are now invalid; keep this one signed in.
-    await setSessionCookie({ sub: user.id, role, tv: tokenVersion, mcp: false });
+    // Every other device is signed out; this one gets a token with the new version.
+    const access = await reissueAccess(
+      { id: user.id, role, tokenVersion, mustChangePassword: false },
+      user.sessionId,
+      tokenSettings(),
+    );
+    await setAccessCookie(access.token, access.expiresAt);
     return undefined;
   });
 }

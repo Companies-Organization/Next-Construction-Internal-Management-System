@@ -1,3 +1,4 @@
+import 'server-only';
 import type { DataSource, EntityManager } from 'typeorm';
 import { AuditLog } from '@/server/entities';
 import type { Actor } from './types';

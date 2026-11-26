@@ -1,4 +1,5 @@
 'use client';
+import { SessionKeeper } from '@/components/auth/SessionKeeper';
 import BadgeOutlined from '@mui/icons-material/BadgeOutlined';
 import EventAvailableOutlined from '@mui/icons-material/EventAvailableOutlined';
 import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
@@ -10,7 +11,9 @@ import HomeWorkOutlined from '@mui/icons-material/HomeWorkOutlined';
 import PrecisionManufacturingOutlined from '@mui/icons-material/PrecisionManufacturingOutlined';
 import DashboardOutlined from '@mui/icons-material/DashboardOutlined';
 import KeyboardArrowDown from '@mui/icons-material/KeyboardArrowDown';
+import DevicesOutlined from '@mui/icons-material/DevicesOutlined';
 import KeyOutlined from '@mui/icons-material/KeyOutlined';
+import ShieldOutlined from '@mui/icons-material/ShieldOutlined';
 import LogoutOutlined from '@mui/icons-material/LogoutOutlined';
 import MenuIcon from '@mui/icons-material/Menu';
 import NavigateNext from '@mui/icons-material/NavigateNext';
@@ -61,6 +64,7 @@ const ICONS: Record<NavIcon, ReactNode> = {
   payroll: <PaymentsOutlined fontSize="small" />,
   suppliers: <StorefrontOutlined fontSize="small" />,
   deliveries: <LocalShippingOutlined fontSize="small" />,
+  security: <ShieldOutlined fontSize="small" />,
   types: <CategoryOutlined fontSize="small" />,
 };
 
@@ -210,6 +214,28 @@ export function AppShell({ user, initialCollapsed, logoutAction, children }: App
 
   return (
     <Box sx={{ display: 'flex', minHeight: '100dvh', bgcolor: 'background.default' }}>
+      <SessionKeeper />
+      {/* Keyboard users can jump past the menu straight to the page. */}
+      <Box
+        component="a"
+        href="#main-content"
+        sx={{
+          position: 'fixed',
+          left: 12,
+          top: -48,
+          zIndex: (th) => th.zIndex.modal + 1,
+          px: 2,
+          py: 1,
+          borderRadius: 2,
+          bgcolor: 'primary.main',
+          color: 'primary.contrastText',
+          fontWeight: 600,
+          textDecoration: 'none',
+          '&:focus': { top: 12 },
+        }}
+      >
+        {t.common.skipToContent}
+      </Box>
       <AppBar
         position="fixed"
         sx={{
@@ -311,6 +337,12 @@ export function AppShell({ user, initialCollapsed, logoutAction, children }: App
               </ListItemIcon>
               {t.account.changePassword}
             </MenuItem>
+            <MenuItem component={Link} href="/account/sessions" onClick={() => setMenuAnchor(null)}>
+              <ListItemIcon>
+                <DevicesOutlined fontSize="small" />
+              </ListItemIcon>
+              {t.account.sessions}
+            </MenuItem>
             <MenuItem onClick={() => void logoutAction()} sx={{ color: 'error.main' }}>
               <ListItemIcon sx={{ color: 'inherit' }}>
                 <LogoutOutlined fontSize="small" />
@@ -349,7 +381,12 @@ export function AppShell({ user, initialCollapsed, logoutAction, children }: App
         </Drawer>
       </Box>
 
-      <Box component="main" sx={{ flex: 1, minWidth: 0 }}>
+      <Box
+        component="main"
+        id="main-content"
+        tabIndex={-1}
+        sx={{ flex: 1, minWidth: 0, outline: 'none' }}
+      >
         <Box sx={{ height: HEADER_HEIGHT }} />
         <Box
           sx={{

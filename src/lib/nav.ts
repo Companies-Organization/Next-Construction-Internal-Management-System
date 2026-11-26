@@ -12,7 +12,8 @@ export type NavIcon =
   | 'attendance'
   | 'payroll'
   | 'suppliers'
-  | 'deliveries';
+  | 'deliveries'
+  | 'security';
 
 export interface NavItem {
   href: string;
@@ -54,6 +55,7 @@ export const NAV: NavSection[] = [
     label: t.nav.administration,
     items: [
       { href: '/admin/users', label: t.nav.users, icon: 'users', roles: ['ADMIN'] },
+      { href: '/admin/security-log', label: t.nav.securityLog, icon: 'security', roles: ['ADMIN'] },
       {
         href: '/admin/employee-types',
         label: t.nav.employeeTypes,
@@ -106,7 +108,7 @@ export function navForRole(role: Role): NavSection[] {
 /** Titles for pages that are not in the menu, for the breadcrumb trail. */
 const EXTRA_TITLES: Record<string, string> = {
   '/account/password': t.account.changePassword,
-  '/forbidden': t.forbidden.title,
+  '/account/sessions': t.account.sessions,
 };
 
 /** Breadcrumb for the current path: Home › <page>. */

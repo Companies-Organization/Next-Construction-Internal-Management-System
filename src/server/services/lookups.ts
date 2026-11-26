@@ -1,3 +1,4 @@
+import 'server-only';
 import { MATERIAL_UNITS } from '@/lib/suppliers';
 import {
   ContractType,

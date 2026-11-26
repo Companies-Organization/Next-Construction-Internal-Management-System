@@ -1,3 +1,4 @@
+import 'server-only';
 import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import type { ParsedListQuery } from '@/lib/validation/list-query';
 

@@ -1,3 +1,4 @@
+import 'server-only';
 import type { DataSource } from 'typeorm';
 
 /** Sri Lankan cities already used anywhere, for the city suggestions box. */

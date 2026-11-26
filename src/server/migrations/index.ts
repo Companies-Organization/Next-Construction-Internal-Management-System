@@ -1,3 +1,4 @@
+import { AddAuthTokens1795662790405 } from './1795662790405-AddAuthTokens';
 import { AddSuppliers1795619862004 } from './1795619862004-AddSuppliers';
 import { AddPayroll1795616545991 } from './1795616545991-AddPayroll';
 import { AddAttendance1795613627774 } from './1795613627774-AddAttendance';
@@ -16,4 +17,5 @@ export const migrations = [
   AddAttendance1795613627774,
   AddPayroll1795616545991,
   AddSuppliers1795619862004,
+  AddAuthTokens1795662790405,
 ];

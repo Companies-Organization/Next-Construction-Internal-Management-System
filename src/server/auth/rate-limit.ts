@@ -40,14 +40,19 @@ export class RateLimiter {
   }
 }
 
-type LimiterGlobal = { __nextconLoginLimiter?: RateLimiter };
+type LimiterGlobal = { __nextconLimiters?: { api: RateLimiter; actions: RateLimiter } };
 const g = globalThis as unknown as LimiterGlobal;
 
-/** 10 login attempts per IP per 15 minutes. */
-export const loginIpLimiter: RateLimiter = (g.__nextconLoginLimiter ??= new RateLimiter(
-  10,
-  15 * 60 * 1000,
-));
+/**
+ * General per-IP limits, kept in memory (fast; per app server). Sign-in and token refresh
+ * have stricter limits stored in the database (see db-rate-limit.ts).
+ */
+export const limiters = (g.__nextconLimiters ??= {
+  /** /api/* requests per IP per minute. */
+  api: new RateLimiter(300, 60_000),
+  /** Server actions (form saves, table loads) per IP per minute. */
+  actions: new RateLimiter(300, 60_000),
+});
 
 /** Account lockout policy (stored on the user row). */
 export const LOCKOUT = { maxFailures: 5, minutes: 15 } as const;

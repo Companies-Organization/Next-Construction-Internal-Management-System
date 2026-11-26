@@ -1,3 +1,4 @@
+import 'server-only';
 import type { DataSource, EntityManager } from 'typeorm';
 import {
   clientDisplayName,

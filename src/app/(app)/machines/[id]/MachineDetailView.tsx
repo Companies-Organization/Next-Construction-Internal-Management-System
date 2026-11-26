@@ -341,6 +341,8 @@ export function MachineDetailView({
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element -- private, auth-checked file */}
                     <img
+                      loading="lazy"
+                      decoding="async"
                       src={fileUrl(id)}
                       alt=""
                       style={{

@@ -1,3 +1,4 @@
+import 'server-only';
 import { In, type DataSource, type EntityManager } from 'typeorm';
 import {
   formatEmployeeNo,

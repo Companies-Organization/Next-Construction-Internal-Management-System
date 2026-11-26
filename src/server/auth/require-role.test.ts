@@ -7,6 +7,9 @@ vi.mock('next/navigation', () => ({
   redirect: (to: string) => {
     throw new Error(`REDIRECT:${to}`);
   },
+  forbidden: () => {
+    throw new Error('FORBIDDEN');
+  },
 }));
 
 const { requireRole, requirePageRole } = await import('./require-role');
@@ -19,6 +22,7 @@ const user = (over: Partial<SessionUser> = {}): SessionUser => ({
   email: null,
   role: 'MANAGER',
   mustChangePassword: false,
+  sessionId: 's1',
   ...over,
 });
 
@@ -58,9 +62,9 @@ describe('requirePageRole (pages)', () => {
     getSession.mockResolvedValue(null);
     await expect(requirePageRole()).rejects.toThrow('REDIRECT:/login');
   });
-  it('redirects to /forbidden for a disallowed role', async () => {
+  it('answers 403 (forbidden) for a disallowed role', async () => {
     getSession.mockResolvedValue(user({ role: 'ACCOUNTANT' }));
-    await expect(requirePageRole(['ADMIN'])).rejects.toThrow('REDIRECT:/forbidden');
+    await expect(requirePageRole(['ADMIN'])).rejects.toThrow('FORBIDDEN');
   });
   it('redirects to change password when pending', async () => {
     getSession.mockResolvedValue(user({ mustChangePassword: true }));

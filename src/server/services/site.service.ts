@@ -1,3 +1,4 @@
+import 'server-only';
 import { formatLkr } from '@/lib/money';
 import type { DataSource, EntityManager } from 'typeorm';
 import { clientDisplayName } from '@/lib/clients';

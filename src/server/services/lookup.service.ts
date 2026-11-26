@@ -1,3 +1,4 @@
+import 'server-only';
 import type { DataSource, EntityTarget } from 'typeorm';
 import type { ParsedListQuery } from '@/lib/validation/list-query';
 import { AppError } from '@/server/auth/errors';

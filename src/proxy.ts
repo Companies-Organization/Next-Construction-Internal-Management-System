@@ -1,44 +1,76 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { SESSION_COOKIE, verifySession } from '@/server/auth/jwt';
+import { ACCESS_COOKIE, CSRF_COOKIE, verifyAccessToken } from '@/server/auth/jwt';
+import { buildCsp, newNonce } from '@/server/http/security-headers';
 
 /**
- * First gate only: bounces requests without a valid token to /login.
- * Real authorisation (active user, token version, role) happens again in every
+ * Runs before every request:
+ * - pages: Content-Security-Policy with a fresh nonce, the CSRF cookie, and a first
+ *   sign-in gate (an expired access token is refreshed via /api/auth/session-refresh);
+ * - /api and /.well-known: passed through (each route checks auth, CSRF and limits).
+ * Real authorisation (active user, token version, role, session) happens again in every
  * page, server action and route handler via requireRole / requirePageRole.
  */
-const PUBLIC_PATHS = ['/login', '/api/health'];
+const PUBLIC_PAGES = ['/login'];
+const dev = process.env.NODE_ENV !== 'production';
+
+function randomToken(): string {
+  const b = new Uint8Array(24);
+  crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+  if (pathname.startsWith('/api/') || pathname.startsWith('/.well-known/'))
     return NextResponse.next();
-  }
 
-  const secret = process.env.JWT_SECRET ?? '';
-  const claims =
-    secret.length >= 32
-      ? await verifySession(request.cookies.get(SESSION_COOKIE)?.value, secret)
-      : null;
-
-  if (!claims) {
-    if (pathname.startsWith('/api/')) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!PUBLIC_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+    const claims = await verifyAccessToken(
+      request.cookies.get(ACCESS_COOKIE)?.value,
+      process.env.JWT_PUBLIC_KEY ?? '',
+    );
+    if (!claims) {
+      // Try the refresh token first; that route sends the user to sign-in if it can't.
+      const url = new URL('/api/auth/session-refresh', request.url);
+      url.searchParams.set('next', `${pathname}${search}`);
+      return NextResponse.redirect(url);
     }
-    const url = new URL('/login', request.url);
-    if (pathname !== '/') url.searchParams.set('next', `${pathname}${search}`);
-    return NextResponse.redirect(url);
+    if (claims.mcp && !pathname.startsWith('/account/password'))
+      return NextResponse.redirect(new URL('/account/password', request.url));
   }
 
-  if (claims.mcp && !pathname.startsWith('/account/password') && !pathname.startsWith('/api/')) {
-    return NextResponse.redirect(new URL('/account/password', request.url));
+  const nonce = newNonce();
+  const csp = buildCsp(nonce, dev);
+  const requestHeaders = new Headers(request.headers);
+  // Next.js reads the CSP from the request to put the nonce on its own scripts.
+  requestHeaders.set('x-nonce', nonce);
+  requestHeaders.set('Content-Security-Policy', csp);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set('Content-Security-Policy', csp);
+  if (!request.cookies.has(CSRF_COOKIE)) {
+    response.cookies.set(CSRF_COOKIE, randomToken(), {
+      httpOnly: false,
+      secure: !dev,
+      sameSite: 'strict',
+      path: '/',
+    });
   }
-
-  return NextResponse.next();
+  return response;
 }
 
 export const config = {
   matcher: [
-    // Everything except Next internals and static files.
-    '/((?!_next/static|_next/image|brand/|favicon.ico|icon.png|manifest.webmanifest|robots.txt).*)',
+    // Everything except Next internals and static files. Prefetches skip the CSP work.
+    {
+      source: '/((?!_next/static|_next/image|brand/|favicon.ico|icon.png|manifest.webmanifest).*)',
+      // Link prefetches don't need a CSP nonce; the real navigation gets one (per the CSP guide).
+      missing: [
+        { type: 'header', key: 'next-router-prefetch' },
+        { type: 'header', key: 'purpose', value: 'prefetch' },
+      ],
+    },
   ],
 };

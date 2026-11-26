@@ -1,3 +1,4 @@
+import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { DataSource } from 'typeorm';
 import { PURPOSE_RULES, type FilePurpose } from '@/lib/files';

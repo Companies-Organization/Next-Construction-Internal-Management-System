@@ -18,7 +18,9 @@
     "db:migrate:revert": "tsx --conditions=react-server scripts/migrate.ts revert",
     "db:migration:generate": "tsx --conditions=react-server scripts/generate-migration.ts",
     "db:seed": "tsx --conditions=react-server scripts/seed.ts",
-    "db:seed:demo": "tsx --conditions=react-server scripts/seed-demo.ts"
+    "db:seed:demo": "tsx --conditions=react-server scripts/seed-demo.ts",
+    "keys:generate": "tsx scripts/generate-keys.ts",
+    "analyze": "next analyze"
   },
   "dependencies": {
     "@emotion/cache": "^11.14.0",

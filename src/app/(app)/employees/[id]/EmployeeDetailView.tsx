@@ -68,6 +68,7 @@ function DocThumb({ id, label }: { id: string | null; label: string }) {
           ) : (
             // eslint-disable-next-line @next/next/no-img-element -- private, auth-checked file
             <img
+              decoding="async"
               src={fileUrl(id)}
               alt=""
               onError={() => setPdf(true)}

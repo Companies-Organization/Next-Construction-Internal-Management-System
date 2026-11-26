@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from '@/lib/http/api-fetch';
 import AddPhotoAlternateOutlined from '@mui/icons-material/AddPhotoAlternateOutlined';
 import Close from '@mui/icons-material/Close';
 import Box from '@mui/material/Box';
@@ -58,7 +59,7 @@ export function MultiPhotoField<T extends FieldValues>({
               const body = new FormData();
               body.set('file', file);
               body.set('purpose', purpose);
-              const res = await fetch('/api/files', { method: 'POST', body });
+              const res = await apiFetch('/api/files', { method: 'POST', body });
               const json = (await res.json()) as { id?: string; error?: string };
               if (!res.ok || !json.id) throw new Error(json.error ?? t.files.failed);
               next = [...next, json.id];
@@ -107,6 +108,8 @@ export function MultiPhotoField<T extends FieldValues>({
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element -- private, auth-checked file */}
                     <img
+                      loading="lazy"
+                      decoding="async"
                       src={fileUrl(id)}
                       alt=""
                       style={{

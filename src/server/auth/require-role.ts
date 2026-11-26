@@ -1,5 +1,5 @@
 import 'server-only';
-import { redirect } from 'next/navigation';
+import { forbidden, redirect } from 'next/navigation';
 import type { Role } from '@/lib/auth/roles';
 import { ForbiddenError, UnauthorizedError } from './errors';
 import { isRoleAllowed } from './policy';
@@ -35,6 +35,7 @@ export async function requirePageRole(
   const user = await getSession();
   if (!user) redirect('/login');
   if (user.mustChangePassword && !opts.allowPendingPasswordChange) redirect('/account/password');
-  if (roles.length > 0 && !isRoleAllowed(user.role, roles)) redirect('/forbidden');
+  // Answers 403 and renders app/forbidden.tsx (experimental.authInterrupts).
+  if (roles.length > 0 && !isRoleAllowed(user.role, roles)) forbidden();
   return user;
 }

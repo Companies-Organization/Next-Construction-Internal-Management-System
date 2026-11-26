@@ -1,3 +1,4 @@
+import 'server-only';
 import Decimal from 'decimal.js';
 import type { DataSource } from 'typeorm';
 import type { SiteCostSummary } from '@/lib/site-costs';
@@ -43,7 +44,8 @@ export interface Dashboard {
 /** Company figures for the dashboard, in a few grouped queries. */
 export async function getDashboard(ds: DataSource): Promise<Dashboard> {
   const day = today();
-  const sites = (await ds.query(
+  // Independent queries run in parallel (no waterfall); only site costs need the site list.
+  const sitesQ = ds.query(
     `SELECT s.id, s."siteNo", s.name, s.status,
             COALESCE(c."companyName", c."firstName" || ' ' || c."lastName") AS "clientName",
             (SELECT count(*) FROM site_assignments a JOIN employees e ON e.id = a."employeeId"
@@ -58,15 +60,9 @@ export async function getDashboard(ds: DataSource): Promise<Dashboard> {
       WHERE s."deletedAt" IS NULL AND s.status <> 'CANCELLED'
       ORDER BY s."siteNo" DESC`,
     [day],
-  )) as Omit<DashboardSite, 'receivedPercent' | 'costs'>[];
+  ) as Promise<Omit<DashboardSite, 'receivedPercent' | 'costs'>[]>;
 
-  const costs = await siteCosts(
-    ds,
-    sites.map((s) => s.id),
-  );
-  const open = sites.filter((s) => OPEN.includes(s.status));
-
-  const overdue = (await ds.query(
+  const overdueQ = ds.query(
     `SELECT * FROM (
        SELECT st."siteId", s."siteNo", st.name AS stage, st."dueDate"::text AS "dueDate",
               (st.amount - COALESCE((SELECT SUM(p.amount) FROM client_payments p
@@ -76,9 +72,9 @@ export async function getDashboard(ds: DataSource): Promise<Dashboard> {
       WHERE "left"::numeric > 0
       ORDER BY "dueDate"`,
     [day],
-  )) as Dashboard['overdueStages'];
+  ) as Promise<Dashboard['overdueStages']>;
 
-  const [supplier] = (await ds.query(
+  const supplierQ = ds.query(
     `SELECT COALESCE(SUM(x.owed), 0)::text AS owed, count(*) FILTER (WHERE x.owed > 0)::int AS suppliers FROM (
        SELECT su.id,
               COALESCE((SELECT SUM(d.total) FROM deliveries d
@@ -86,9 +82,19 @@ export async function getDashboard(ds: DataSource): Promise<Dashboard> {
             - COALESCE((SELECT SUM(p.amount) FROM supplier_payments p
                          WHERE p."supplierId" = su.id AND p.status = 'RECORDED' AND p."deletedAt" IS NULL), 0) AS owed
          FROM suppliers su WHERE su."deletedAt" IS NULL) x`,
-  )) as { owed: string; suppliers: number }[];
+  ) as Promise<{ owed: string; suppliers: number }[]>;
 
-  const owedWages = await wagesOwed(ds);
+  const sites = await sitesQ;
+  const [costs, overdue, [supplier], owedWages] = await Promise.all([
+    siteCosts(
+      ds,
+      sites.map((s) => s.id),
+    ),
+    overdueQ,
+    supplierQ,
+    wagesOwed(ds),
+  ]);
+  const open = sites.filter((s) => OPEN.includes(s.status));
   const now = Date.parse(`${day}T00:00:00Z`);
   const late = owedWages.filter(
     (w) => (now - Date.parse(`${w.oldestPeriodTo}T00:00:00Z`)) / 86_400_000 > WAGES_LATE_DAYS,

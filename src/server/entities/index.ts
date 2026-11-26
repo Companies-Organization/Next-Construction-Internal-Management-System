@@ -1,4 +1,6 @@
 import { Attendance } from './attendance.entity';
+import { RateLimitCounter } from './rate-limit.entity';
+import { RefreshToken } from './refresh-token.entity';
 import { SupplierType } from './supplier-type.entity';
 import { Material } from './material.entity';
 import { Supplier } from './supplier.entity';
@@ -36,6 +38,8 @@ import { User } from './user.entity';
 
 export {
   Attendance,
+  RateLimitCounter,
+  RefreshToken,
   SupplierType,
   Material,
   Supplier,
@@ -75,6 +79,8 @@ export {
 /** Every entity must be listed here explicitly (no globs: the app is bundled). */
 export const entities = [
   User,
+  RefreshToken,
+  RateLimitCounter,
   AuditLog,
   StoredFile,
   EmployeeType,

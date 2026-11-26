@@ -2,6 +2,9 @@ import 'server-only';
 import { type z } from 'zod';
 import type { ActionResult } from '@/lib/action-result';
 import { AppError, ForbiddenError, UnauthorizedError } from '@/server/auth/errors';
+import { limiters } from '@/server/auth/rate-limit';
+import { getClientIp } from '@/server/auth/session';
+import { auditSecurityEvent } from '@/server/http/api';
 
 /** Converts a Zod error to { field: [messages] } for react-hook-form. */
 export function zodFieldErrors(err: z.ZodError): Record<string, string[]> {
@@ -32,11 +35,19 @@ export async function runAction<S extends z.ZodType, T>(
     };
   }
   try {
+    const ip = await getClientIp();
+    const hit = limiters.actions.hit(ip);
+    if (!hit.allowed) {
+      await auditSecurityEvent('RATE_LIMITED', ip, { scope: 'server-action' });
+      return { ok: false, error: 'Too many requests. Please wait a moment and try again.' };
+    }
     return { ok: true, data: await fn(parsed.data) };
   } catch (err) {
     if (err instanceof AppError)
       return { ok: false, error: err.message, fieldErrors: err.fieldErrors };
-    if (err instanceof UnauthorizedError || err instanceof ForbiddenError) {
+    if (err instanceof UnauthorizedError) return { ok: false, error: err.message };
+    if (err instanceof ForbiddenError) {
+      await auditSecurityEvent('ACCESS_DENIED', await getClientIp(), { scope: 'server-action' });
       return { ok: false, error: err.message };
     }
     // Let Next's redirect()/notFound() control-flow errors through.

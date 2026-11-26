@@ -1,3 +1,4 @@
+import 'server-only';
 import type { DataSource, EntityManager } from 'typeorm';
 import { type z } from 'zod';
 import type { Role } from '@/lib/auth/roles';
@@ -13,6 +14,7 @@ import { hashPassword, verifyPassword } from '@/server/auth/password';
 import { User } from '@/server/entities';
 import { diff, recordAudit } from './audit.service';
 import { applyPaging, applySorting, filterValues, likePattern } from './list-helpers';
+import { revokeAllForUser } from './token.service';
 import type { Actor } from './types';
 
 /** What the UI is allowed to see about a user. Never includes the password hash. */
@@ -202,6 +204,7 @@ export async function updateUser(
     // A role change signs the user out so their next session gets the new permissions.
     if (roleChanged) user.tokenVersion += 1;
     await em.getRepository(User).save(user);
+    if (roleChanged) await revokeAllForUser(em, user.id, 'ROLE_CHANGED');
     await recordAudit(em, actor, { entityType: 'User', entityId: user.id, action: 'UPDATE', ...d });
     return toUserRow(user);
   });
@@ -227,6 +230,7 @@ export async function setUserActive(
     user.isActive = isActive;
     user.updatedBy = actor.id;
     await em.getRepository(User).save(user);
+    if (!isActive) await revokeAllForUser(em, user.id, 'USER_DISABLED');
     await recordAudit(em, actor, {
       entityType: 'User',
       entityId: user.id,
@@ -256,6 +260,7 @@ export async function resetUserPassword(
       updatedBy: actor.id,
     });
     await em.getRepository(User).save(user);
+    await revokeAllForUser(em, user.id, 'PASSWORD_RESET');
     await recordAudit(em, actor, {
       entityType: 'User',
       entityId: user.id,
@@ -272,6 +277,8 @@ export async function changeOwnPassword(
   currentPassword: string,
   newPassword: string,
   actor: Actor,
+  /** This device stays signed in; every other sign-in ends. */
+  keepSessionId?: string,
 ): Promise<{ tokenVersion: number; role: Role }> {
   return ds.transaction(async (em) => {
     const user = await em
@@ -292,10 +299,12 @@ export async function changeOwnPassword(
     user.tokenVersion += 1;
     user.updatedBy = actor.id;
     await em.getRepository(User).save(user);
+    const ended = await revokeAllForUser(em, user.id, 'PASSWORD_CHANGED', keepSessionId);
     await recordAudit(em, actor, {
       entityType: 'User',
       entityId: user.id,
       action: 'PASSWORD_CHANGE',
+      newValue: { otherSessionsSignedOut: ended },
     });
     return { tokenVersion: user.tokenVersion, role: user.role };
   });

@@ -1,3 +1,4 @@
+import 'server-only';
 import type { DataSource, EntityManager } from 'typeorm';
 import { computeDay, todayStatus, type AttendanceStatus, type TodayStatus } from '@/lib/attendance';
 import { formatDate } from '@/lib/format';

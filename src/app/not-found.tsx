@@ -6,6 +6,7 @@ import { t } from '@/lib/strings/en';
 export default function NotFound() {
   return (
     <Box
+      component="main"
       sx={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', p: 2, textAlign: 'center' }}
     >
       <Box>

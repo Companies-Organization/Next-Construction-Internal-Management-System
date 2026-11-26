@@ -5,7 +5,6 @@
 export const t = {
   app: {
     name: 'Next Construction',
-    tagline: 'Internal Management System',
   },
   common: {
     from: 'From',
@@ -40,6 +39,7 @@ export const t = {
     delete: 'Delete',
     view: 'View',
     selectAll: 'Select all',
+    skipToContent: 'Skip to content',
     back: 'Back',
     archive: 'Archive',
     restore: 'Restore',
@@ -95,6 +95,44 @@ export const t = {
     confirmPassword: 'Confirm new password',
     passwordHint: 'At least 10 characters.',
     passwordChanged: 'Password changed',
+    sessions: 'My sessions',
+  },
+  sessions: {
+    title: 'My sessions',
+    subtitle: 'Devices where you are signed in. Sign out any you don’t recognise.',
+    device: 'Device',
+    ip: 'IP address',
+    signedIn: 'Signed in',
+    lastActive: 'Last active',
+    thisDevice: 'This device',
+    signOut: 'Sign out',
+    signedOut: 'That device is signed out.',
+    everywhere: 'Sign out everywhere',
+    everywhereTitle: 'Sign out everywhere?',
+    everywhereBody:
+      'Every device, this one included, is signed out straight away. Use this if you think someone else has your password, then change it.',
+    confirmOne: (device: string) => `Sign out ${device}?`,
+    confirmOneBody: 'That device must sign in again to continue.',
+    empty: 'No active sessions.',
+    rules: (minutes: number, days: number, maxDays: number) =>
+      `You stay signed in for ${days} days after you last used the app (${maxDays} days at most). Your access is renewed every ${minutes} minutes in the background.`,
+  },
+  securityLog: {
+    title: 'Security log',
+    subtitle:
+      'Sign-ins, blocked requests and every change to the records: who, what, when and from where.',
+    search: 'Search user, action, record, IP or details',
+    at: 'When',
+    user: 'User',
+    action: 'Action',
+    record: 'Record',
+    ip: 'IP',
+    details: 'Details',
+    kind: 'Kind',
+    kinds: { security: 'Sign-in & security', data: 'Data changes' },
+    system: 'System',
+    date: 'Date',
+    recordType: 'Record type',
   },
   history: {
     title: 'History',
@@ -161,6 +199,7 @@ export const t = {
     dashboard: 'Dashboard',
     administration: 'Administration',
     users: 'Users',
+    securityLog: 'Security log',
     collapse: 'Collapse menu',
     expand: 'Expand menu',
     openMenu: 'Open menu',
@@ -1432,6 +1471,13 @@ export const t = {
   forbidden: {
     title: 'No access',
     body: 'Your role does not have access to this page.',
+  },
+  errors: {
+    title: 'Something went wrong',
+    body: 'This page could not be loaded. Your saved work is safe. Try again, or go back to the dashboard.',
+    retry: 'Try again',
+    reference: (id: string) => `Reference: ${id}`,
+    loading: 'Loading…',
   },
   notFound: {
     title: 'Page not found',

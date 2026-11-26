@@ -15,3 +15,5 @@ next-env.d.ts
 /backups
 /.idea
 /.claude/settings.local.json
+/.claude/work/
+/.claude/logs/
