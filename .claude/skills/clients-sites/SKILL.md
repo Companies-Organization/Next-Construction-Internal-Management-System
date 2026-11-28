@@ -30,8 +30,8 @@ Rules verified in code on 2026-11-26. Product decisions from 2026-11-25.
 - Number `SITE-...`. Status `NOT_STARTED`, `IN_PROGRESS`, `ON_HOLD`, `COMPLETED`, `CANCELLED`.
 - Contract value required (> 0). The contract type says whether we supply materials
   (`includesMaterials`); it can't change to labour-only while deliveries exist.
-- **COMPLETED / CANCELLED** is refused while workers are still assigned after the end date or
-  machines are still on the site.
+- **COMPLETED / CANCELLED** is refused while workers are still assigned after the end date.
+  Machines may stay on it and show "Waiting to return" (2026-11-28, see `machinery`).
 - The client can't change once the site has client payments.
 - Delete only with no payments, extra work, machine moves, assignments or deliveries;
   otherwise set CANCELLED.
@@ -55,8 +55,9 @@ Rules verified in code on 2026-11-26. Product decisions from 2026-11-25.
 - Labour = pay-run lines for the site + **estimated** unpaid attendance (same maths as a pay run,
   current rates).
 - Materials = delivery items; transport = delivery transport charges (RECORDED only).
-- Repairs = machine maintenance cost charged to the site the machine was on that day (last
-  move on or before the date); repairs at the store go nowhere.
+- Repairs = machine maintenance cost whose chosen site is this site
+  (`machine_maintenance.siteId`, decided 2026-11-27; see `machinery`). No site chosen = no
+  site cost. Records from before then were given the site the old rule counted them for.
 - Budget: `NEAR` at ≥ 90 % (`BUDGET_WARN_PERCENT`), `OVER` above 100 %; no budget → no level.
 - Profit = total due − total cost. Cash = received − paid out (wages share, supplier
   allocations, repairs counted as paid).
@@ -66,6 +67,13 @@ Rules verified in code on 2026-11-26. Product decisions from 2026-11-25.
 `getDashboard` runs independent queries in parallel: site counts, workers assigned/present
 today, client outstanding, overdue stages, owed to suppliers, wages owed (late after 7 days,
 `WAGES_LATE_DAYS`), budget near/over, running sites.
+
+## Work plan and daily progress (2026-11-28)
+
+The site page has two more tabs, "Work plan" and "Daily progress" (the old "Payment plan" tab is the
+money one). Rules and files are in `client-portal`. A site's start date and expected end date also
+bound its plan tasks. A site with plan tasks or daily progress cannot be deleted (same as payments or extra
+work): set it to Cancelled.
 
 ## Open work
 

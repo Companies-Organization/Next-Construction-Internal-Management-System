@@ -91,6 +91,20 @@ describe('moveMachineSchema', () => {
 });
 
 describe('maintenanceSchema', () => {
+  it('keeps the chosen site and treats an empty choice as no site', () => {
+    const base = {
+      machineId: ID,
+      date: '2026-01-01',
+      type: 'REPAIR',
+      description: 'Drum gear',
+      cost: '100',
+    };
+    expect(maintenanceSchema.parse({ ...base, siteId: ID }).siteId).toBe(ID);
+    expect(maintenanceSchema.parse({ ...base, siteId: '' }).siteId).toBeNull();
+    expect(maintenanceSchema.parse(base).siteId).toBeNull();
+    expect(maintenanceSchema.safeParse({ ...base, siteId: 'nope' }).success).toBe(false);
+  });
+
   it('defaults an empty cost to zero and checks the next service', () => {
     const ok = maintenanceSchema.parse({
       machineId: ID,

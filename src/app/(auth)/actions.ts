@@ -4,6 +4,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { loginSchema } from '@/lib/validation/auth';
 import { runAction } from '@/server/actions/safe-action';
 import { AppError } from '@/server/auth/errors';
+import { postLoginPath } from '@/server/auth/redirect';
 import {
   clearAuthCookies,
   getClientInfo,
@@ -15,14 +16,6 @@ import {
 } from '@/server/auth/session';
 import { getDataSource } from '@/server/db/data-source';
 import { signIn, signInError, signOutSession } from '@/server/services/auth.service';
-
-/** Only same-site relative paths are allowed as a post-login destination. */
-function safeNext(next: string | undefined): string {
-  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\'))
-    return '/dashboard';
-  if (next.startsWith('/api/')) return '/dashboard';
-  return next;
-}
 
 /** The sign-in form. Same rules as POST /api/auth/login (Next.js checks the origin). */
 export async function loginAction(raw: unknown): Promise<ActionResult<{ redirectTo: string }>> {
@@ -36,9 +29,7 @@ export async function loginAction(raw: unknown): Promise<ActionResult<{ redirect
     );
     if (!outcome.ok) throw new AppError(signInError(outcome).message);
     await setAuthCookies(outcome.pair);
-    return {
-      redirectTo: outcome.user.mustChangePassword ? '/account/password' : safeNext(input.next),
-    };
+    return { redirectTo: postLoginPath(outcome.user, input.next) };
   });
 }
 

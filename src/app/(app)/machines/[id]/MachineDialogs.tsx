@@ -2,14 +2,14 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm, useWatch, type Resolver } from 'react-hook-form';
 import { useNotify } from '@/components/feedback/NotifyProvider';
 import { applyActionErrors } from '@/components/form/apply-action-errors';
 import { FileUploadField } from '@/components/form/FileUploadField';
 import { FormSelectField, FormTextField } from '@/components/form/fields';
 import { FormDialog } from '@/components/form/FormDialog';
-import { FormRadioField } from '@/components/form/FormRadioField';
+import { LocationField } from '@/components/machines/LocationField';
 import {
   FormAutocompleteField,
   FormDateField,
@@ -19,8 +19,10 @@ import {
 import {
   allowedNextStatuses,
   FINAL_STATUSES,
-  LOCATION_TYPES,
+  locationChoice,
   MAINTENANCE_TYPES,
+  siteOnDate,
+  sitesVisitedBy,
 } from '@/lib/machines';
 import { t } from '@/lib/strings/en';
 import {
@@ -48,7 +50,6 @@ interface DialogProps {
 export function MoveDialog({ machine, options, onClose, onSaved }: DialogProps) {
   const notify = useNotify();
   const [error, setError] = useState<string | null>(null);
-  const sites = options.sites.filter((s) => s.value !== machine.siteId);
   const form = useForm<MoveMachineInput>({
     resolver: zodResolver(moveMachineSchema) as unknown as Resolver<MoveMachineInput>,
     defaultValues: {
@@ -60,7 +61,6 @@ export function MoveDialog({ machine, options, onClose, onSaved }: DialogProps) 
       reason: '',
     },
   });
-  const toType = useWatch({ control: form.control, name: 'toType' });
   const onSubmit = form.handleSubmit(async () => {
     setError(null);
     const res = await moveMachineAction(form.getValues());
@@ -79,26 +79,15 @@ export function MoveDialog({ machine, options, onClose, onSaved }: DialogProps) 
       submitLabel={M.move.button}
       error={error}
     >
-      <FormRadioField
+      <LocationField
         control={form.control}
-        name="toType"
+        typeName="toType"
+        siteName="toSiteId"
+        sites={options.sites}
         label={M.move.to}
         required
-        options={LOCATION_TYPES.map((v) => ({ value: v, label: M.locationTypes[v] }))}
+        exclude={locationChoice(machine.locationType, machine.siteId)}
       />
-      {toType === 'SITE' ? (
-        sites.length ? (
-          <FormAutocompleteField
-            control={form.control}
-            name="toSiteId"
-            label={M.move.site}
-            required
-            options={sites}
-          />
-        ) : (
-          <Alert severity="info">{M.move.noSites}</Alert>
-        )
-      ) : null}
       <FormDateField
         control={form.control}
         name="movedOn"
@@ -141,9 +130,25 @@ export function MaintenanceDialog({ machine, onClose, onSaved }: Omit<DialogProp
       nextServiceDate: '',
       nextServiceMeter: '',
       billFileId: null,
+      siteId: siteOnDate(machine.movements, todayIso()) ?? '',
       markWorking: needsRepair,
     },
   });
+  const date = useWatch({ control: form.control, name: 'date' });
+  const siteOptions = sitesVisitedBy(machine.movements, date).map((id) => ({
+    value: id,
+    label: machine.movements.find((mv) => mv.toSiteId === id)!.to,
+  }));
+  // Suggest where the machine was on the chosen date, until the user picks something else.
+  const pickedSite = useRef(false);
+  useEffect(() => {
+    if (!date) return; // half-typed date: keep the choice
+    const current = form.getValues('siteId');
+    const stillValid = !current || sitesVisitedBy(machine.movements, date).includes(current);
+    if (pickedSite.current && stillValid) return;
+    pickedSite.current = false;
+    form.setValue('siteId', siteOnDate(machine.movements, date) ?? '');
+  }, [date, form, machine.movements]);
   const onSubmit = form.handleSubmit(async () => {
     setError(null);
     const res = await addMaintenanceAction(form.getValues());
@@ -181,6 +186,14 @@ export function MaintenanceDialog({ machine, onClose, onSaved }: Omit<DialogProp
           maxDate={todayIso()}
         />
       </Box>
+      <FormAutocompleteField
+        control={form.control}
+        name="siteId"
+        label={M.maintenance.site}
+        helperText={M.maintenance.siteHelp}
+        options={siteOptions}
+        onValueChange={() => (pickedSite.current = true)}
+      />
       <FormTextField
         control={form.control}
         name="description"
@@ -261,10 +274,7 @@ export function StatusDialog({ machine, options, onClose, onSaved }: DialogProps
       disposalValue: '',
     },
   });
-  const [toStatus, foundType] = useWatch({
-    control: form.control,
-    name: ['toStatus', 'foundType'],
-  });
+  const toStatus = useWatch({ control: form.control, name: 'toStatus' });
   const isFound = isMissing && (toStatus === 'WORKING' || toStatus === 'BROKEN');
   const onSubmit = form.handleSubmit(async () => {
     setError(null);
@@ -319,21 +329,14 @@ export function StatusDialog({ machine, options, onClose, onSaved }: DialogProps
       ) : null}
       {isFound ? (
         <>
-          <FormRadioField
+          <LocationField
             control={form.control}
-            name="foundType"
+            typeName="foundType"
+            siteName="foundSiteId"
+            sites={options.sites}
             label={M.status.foundAt}
-            options={LOCATION_TYPES.map((v) => ({ value: v, label: M.locationTypes[v] }))}
+            required
           />
-          {foundType === 'SITE' ? (
-            <FormAutocompleteField
-              control={form.control}
-              name="foundSiteId"
-              label={M.status.foundSite}
-              required
-              options={options.sites}
-            />
-          ) : null}
         </>
       ) : null}
       {toStatus === 'DISPOSED' ? (

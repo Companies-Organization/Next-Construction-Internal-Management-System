@@ -15,6 +15,7 @@ import { AppError } from '@/server/auth/errors';
 import { Client, ClientPhone } from '@/server/entities';
 import { diff, getEntityHistory, recordAudit, type HistoryEntry } from './audit.service';
 import { applyPaging, applySorting, filterValues, likePattern } from './list-helpers';
+import { clientHasPortalUsers } from './portal-user.service';
 import type { Actor } from './types';
 
 export interface ClientRow {
@@ -332,7 +333,7 @@ export async function clientHasHistory(em: EntityManager, id: string): Promise<b
   const [{ n }] = (await em.query(`SELECT count(*)::int AS n FROM sites WHERE "clientId" = $1`, [
     id,
   ])) as [{ n: number }];
-  return n > 0;
+  return n > 0 || (await clientHasPortalUsers(em, id));
 }
 
 export async function deleteClient(ds: DataSource, id: string, actor: Actor): Promise<void> {

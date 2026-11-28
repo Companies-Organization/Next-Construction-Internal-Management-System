@@ -36,9 +36,20 @@ Rules verified in code on 2026-11-26.
   "moved by" employee must be active.
 - Maintenance types `SERVICE`, `REPAIR`, `INSPECTION`; not before the purchase date; meter
   readings only if the machine has a meter.
+- "No meter" with a reading still typed is refused ("Choose hours or km first"); the form keeps
+  the reading field on screen so it can be cleared (2026-11-27).
 - Registration and serial numbers are unique across machines.
-- Repair cost counts against the site the machine was on that day (see `clients-sites`).
-- A site can't be completed or cancelled while machines are on it (`countMachinesAtSite`).
+- Repair and service cost counts for the site **chosen on the maintenance form** ("Charge cost
+  to site", `machine_maintenance.siteId`; empty = no site). Decided 2026-11-27. Only sites the
+  machine had been on by the repair date can be chosen (`sitesVisitedBy`); the form suggests
+  where it was that day (`siteOnDate`). A recorded repair cannot be edited.
+- A site **can** be completed or cancelled with machines on it (changed 2026-11-28). They stay on
+  it and show **Waiting to return** (`isWaitingToReturn`: on a COMPLETED/CANCELLED site, in
+  service). They can only move out, dated the day they arrive; nothing moves into a finished site
+  (`openSite`, which locks the site row). Machines list filter `waitingToReturn`; dashboard line
+  (`countMachinesWaitingReturn`); the site edit form warns (`countMachinesAtSite`).
+- Forms use one **Location** list (`LocationField`): Main store, then ongoing sites. It writes
+  `locationType` + `siteId` (or `toType`/`toSiteId`, `foundType`/`foundSiteId`), so schemas are unchanged.
 
 ## Open work
 

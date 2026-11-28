@@ -21,7 +21,7 @@ export const PAYMENT_TONE: Record<PaymentStatus, StatusTone> = {
 
 /** Same compact table look as the attendance tables. */
 export const payTableSx = {
-  '& th': { bgcolor: '#EDF3F7', fontWeight: 500 },
+  '& th': { bgcolor: 'tableHead', fontWeight: 500 },
   '& td, & th': { py: 1.1, whiteSpace: 'nowrap' },
 } as const;
 

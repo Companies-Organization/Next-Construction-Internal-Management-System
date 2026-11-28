@@ -6,14 +6,15 @@
 #   .claude/scripts/gates.sh --affected            lint/format/tests for changed files only
 #   .claude/scripts/gates.sh --base <ref>          compare against <ref> for --affected (default HEAD)
 #   .claude/scripts/gates.sh --no-build --no-db    skip gates (any of: --no-typecheck --no-lint
-#                                                  --no-format --no-tests --no-db --no-secrets --no-build)
+#                                                  --no-format --no-tests --no-int --no-db --no-secrets --no-build)
 #
 # Environment (to check another checkout):
 #   GATES_ROOT=/path/to/checkout   project folder (default: this repo)
 #   GATES_LOG_DIR=/path            where the log goes (default: $GATES_ROOT/.claude/logs)
 #
 # Exit 0 only if every blocking gate passed. "db" (migration drift) uses the owner's running
-# dev database and reports SKIP if it is not reachable; it never starts one.
+# dev database and reports SKIP if it is not reachable; it never starts one. "int" runs the
+# integration tests when the test database is up (npm run test:db:up), else reports SKIP.
 # `next build` writes .next/ while `next dev` (Next 16) uses .next/dev, so both can run at once.
 
 set -u
@@ -38,9 +39,9 @@ while [ $# -gt 0 ]; do
       shift 2 ;;
     --affected) MODE=affected; shift ;;
     --base) BASE="${2:-}"; [ -z "$BASE" ] && { echo "--base needs a ref"; exit 2; }; shift 2 ;;
-    --no-typecheck|--no-lint|--no-format|--no-tests|--no-db|--no-secrets|--no-build)
+    --no-typecheck|--no-lint|--no-format|--no-tests|--no-int|--no-db|--no-secrets|--no-build)
       SKIP="$SKIP${1#--no-} "; shift ;;
-    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1 (see --help)"; exit 2 ;;
   esac
 done
@@ -107,6 +108,15 @@ run_db_gate() {
   esac
 }
 
+run_int_gate() {
+  if skipped int; then record int "SKIP (flag)" 0; return; fi
+  if [ "$(docker inspect -f '{{.State.Running}}' nextcon-db-test 2>/dev/null)" != "true" ]; then
+    record int "SKIP (test DB not running)" 0
+    return
+  fi
+  run_gate int 1 npx vitest run --config vitest.integration.mts
+}
+
 gate_secrets() {
   # Patterns are split so this file does not match itself.
   local p1='-----BEGIN [A-Z ]*PRIVATE'' KEY-----'
@@ -125,7 +135,7 @@ gate_secrets() {
     fi
   fi
   # .env files (other than .env.example) must never be tracked.
-  if git ls-files 2>/dev/null | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$'; then
+  if git ls-files 2>/dev/null | grep -E '(^|/)\.env($|\.)' | grep -vE '\.env\.test$|\.example$'; then
     echo "A .env file is tracked by git."; hits=1
   fi
   [ $hits -eq 0 ] && echo "No secrets found."
@@ -158,6 +168,7 @@ case "$MODE" in
       # shellcheck disable=SC2086
       run_gate tests 1 npx vitest related --run --passWithNoTests $SRC
     else record tests "SKIP (no files)" 0; fi
+    run_int_gate
     run_db_gate
     run_gate secrets 1 gate_secrets
     ;;
@@ -166,6 +177,7 @@ case "$MODE" in
     run_gate lint 1 npx eslint .
     run_gate format 1 npx prettier --check .
     run_gate tests 1 npx vitest run
+    run_int_gate
     run_db_gate
     run_gate secrets 1 gate_secrets
     run_gate build 1 npx next build

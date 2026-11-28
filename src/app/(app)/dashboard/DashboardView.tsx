@@ -13,7 +13,7 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { Kpi, kpiGridSx } from '@/components/dashboard/Kpi';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { StatusChip } from '@/components/feedback/StatusChip';
 import { MoneyText } from '@/components/MoneyText';
@@ -26,45 +26,6 @@ import { t } from '@/lib/strings/en';
 import type { Dashboard } from '@/server/services/dashboard.service';
 
 const D = t.dashboard;
-
-function Kpi({
-  label,
-  value,
-  hint,
-  href,
-  color,
-}: {
-  label: string;
-  value: ReactNode;
-  hint: string;
-  href: string;
-  color?: string;
-}) {
-  return (
-    <Box
-      component={Link}
-      href={href}
-      sx={{
-        p: 2.5,
-        bgcolor: 'background.paper',
-        color: 'inherit',
-        textDecoration: 'none',
-        '&:hover': { bgcolor: 'grey50' },
-        '&:focus-visible': { outline: 2, outlineColor: 'primary.main', outlineOffset: -2 },
-      }}
-    >
-      <Typography variant="subtitle1" component="h2">
-        {label}
-      </Typography>
-      <Typography sx={{ fontSize: '1.75rem', fontWeight: 500, mt: 1.5, lineHeight: 1.2, color }}>
-        {value}
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-        {hint}
-      </Typography>
-    </Box>
-  );
-}
 
 const BAR: Record<'OK' | 'NEAR' | 'OVER', 'success' | 'warning' | 'error'> = {
   OK: 'success',
@@ -83,6 +44,16 @@ export function DashboardView({ data: d }: { data: Dashboard }) {
         text: D.attention.overBudget(s.siteNo, s.costs.budgetUsedPercent ?? 0),
         href: `/sites/${s.id}`,
       })),
+    ...(d.requestsWaiting
+      ? [
+          {
+            key: 'requests',
+            severe: true,
+            text: D.attention.requestsWaiting(d.requestsWaiting),
+            href: '/payment-requests',
+          },
+        ]
+      : []),
     ...d.overdueStages.map((o) => ({
       key: `stage-${o.siteId}-${o.stage}`,
       severe: true,
@@ -91,6 +62,16 @@ export function DashboardView({ data: d }: { data: Dashboard }) {
     })),
     ...(d.wagesLate
       ? [{ key: 'wages', severe: true, text: D.attention.wagesLate(d.wagesLate), href: '/payroll' }]
+      : []),
+    ...(d.machinesWaiting
+      ? [
+          {
+            key: 'machines-waiting',
+            severe: false,
+            text: D.attention.machinesWaiting(d.machinesWaiting),
+            href: '/machines',
+          },
+        ]
       : []),
     ...d.running
       .filter((s) => s.costs.budgetLevel === 'NEAR')
@@ -113,14 +94,7 @@ export function DashboardView({ data: d }: { data: Dashboard }) {
   return (
     <Box sx={{ display: 'grid', gap: 2.5 }}>
       <Card>
-        <Box
-          sx={{
-            display: 'grid',
-            gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' },
-            gap: '1px',
-            bgcolor: 'divider',
-          }}
-        >
+        <Box sx={kpiGridSx}>
           <Kpi
             label={K.sites}
             value={d.sites.inProgress}

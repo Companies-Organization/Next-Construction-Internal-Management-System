@@ -1,6 +1,6 @@
 import 'server-only';
 import Decimal from 'decimal.js';
-import type { DataSource, EntityManager } from 'typeorm';
+import { LessThanOrEqual, type DataSource, type EntityManager } from 'typeorm';
 import {
   allowedNextStatuses,
   formatMachineNo,
@@ -9,7 +9,10 @@ import {
   type MachineStatus,
   type MaintenanceType,
   type MeterUnit,
+  FINISHED_SITE_STATUSES,
+  isWaitingToReturn,
 } from '@/lib/machines';
+import { formatDate } from '@/lib/format';
 import { formatLkr } from '@/lib/money';
 import { sumMoney } from '@/lib/site-money';
 import { t } from '@/lib/strings/en';
@@ -62,6 +65,8 @@ export interface MachineRow {
   nextServiceMeter: string | null;
   /** Service date within 7 days (or past), or meter at/over the next-service reading. */
   serviceDue: boolean;
+  /** On a completed or cancelled site, not yet brought back. */
+  waitingToReturn: boolean;
   purchasePrice: string | null;
   photoFileId: string | null;
 }
@@ -74,6 +79,7 @@ export interface MovementView {
   movedBy: string | null;
   reason: string | null;
   recordedBy: string | null;
+  toSiteId: string | null;
 }
 
 export interface MaintenanceView {
@@ -88,6 +94,9 @@ export interface MaintenanceView {
   nextServiceMeter: string | null;
   billFileId: string | null;
   recordedBy: string | null;
+  /** The site that pays for it (null: none). */
+  siteId: string | null;
+  chargedTo: string | null;
 }
 
 export interface StatusEventView {
@@ -161,6 +170,11 @@ function toRow(m: Machine): MachineRow {
     nextServiceDate: m.nextServiceDate,
     nextServiceMeter: m.nextServiceMeter,
     serviceDue: serviceDue(m),
+    waitingToReturn: isWaitingToReturn({
+      locationType: m.locationType,
+      status: m.status,
+      siteStatus: m.site?.status,
+    }),
     purchasePrice: m.purchasePrice,
     photoFileId: m.photoFileIds[0] ?? null,
   };
@@ -190,7 +204,10 @@ async function lockMachine(em: EntityManager, id: string): Promise<Machine> {
 
 /** The site must exist and still be running (not completed or cancelled). */
 async function openSite(em: EntityManager, siteId: string, field: string): Promise<Site> {
-  const site = await em.getRepository(Site).findOne({ where: { id: siteId } });
+  // Locked so a site can't be finished while a machine is being moved onto it.
+  const site = await em
+    .getRepository(Site)
+    .findOne({ where: { id: siteId }, lock: { mode: 'pessimistic_write' } });
   if (!site) throw new AppError(FIX, { [field]: ['Choose a site'] });
   if (!OPEN_SITE_STATUSES.includes(site.status)) {
     throw new AppError(FIX, {
@@ -200,6 +217,21 @@ async function openSite(em: EntityManager, siteId: string, field: string): Promi
     });
   }
   return site;
+}
+
+/** A repair can only be charged to a site the machine had reached by the repair date. */
+async function visitedSite(
+  em: EntityManager,
+  machineId: string,
+  siteId: string,
+  date: string,
+): Promise<Site> {
+  const visit = await em.getRepository(MachineMovement).findOne({
+    where: { machineId, toSiteId: siteId, movedOn: LessThanOrEqual(date) },
+    relations: { toSite: true },
+  });
+  if (!visit?.toSite) throw new AppError(FIX, { siteId: [t.machines.maintenance.notOnSite] });
+  return visit.toSite;
 }
 
 function isUniqueViolation(err: unknown): string | null {
@@ -314,6 +346,12 @@ export async function listMachines(
       },
     );
   }
+  if (filterValues(q, 'waitingToReturn').includes('true')) {
+    qb.andWhere(
+      `m.locationType = 'SITE' AND m.status IN ('WORKING', 'UNDER_REPAIR', 'BROKEN') AND s.status IN (:...finished)`,
+      { finished: FINISHED_SITE_STATUSES },
+    );
+  }
   applySorting(qb, q.sorting, SORTABLE, { column: 'm.machineNo', desc: true });
   applyPaging(qb, q);
   const [rows, total] = await qb.getManyAndCount();
@@ -331,9 +369,11 @@ export async function getMachine(ds: DataSource, id: string): Promise<MachineDet
       relations: { fromSite: true, toSite: true, movedByEmployee: true },
       order: { movedOn: 'DESC', createdAt: 'DESC' },
     }),
-    ds
-      .getRepository(MachineMaintenance)
-      .find({ where: { machineId: id }, order: { date: 'DESC', createdAt: 'DESC' } }),
+    ds.getRepository(MachineMaintenance).find({
+      where: { machineId: id },
+      relations: { site: true },
+      order: { date: 'DESC', createdAt: 'DESC' },
+    }),
     ds
       .getRepository(MachineStatusEvent)
       .find({ where: { machineId: id }, order: { date: 'DESC', createdAt: 'DESC' } }),
@@ -364,6 +404,7 @@ export async function getMachine(ds: DataSource, id: string): Promise<MachineDet
       movedOn: mv.movedOn,
       from: placeLabel(mv.fromType, mv.fromSite),
       to: placeLabel(mv.toType, mv.toSite)!,
+      toSiteId: mv.toSiteId,
       movedBy: mv.movedByEmployee
         ? `${mv.movedByEmployee.firstName} ${mv.movedByEmployee.lastName} (${mv.movedByEmployee.employeeNo})`
         : null,
@@ -381,6 +422,8 @@ export async function getMachine(ds: DataSource, id: string): Promise<MachineDet
       nextServiceDate: x.nextServiceDate,
       nextServiceMeter: x.nextServiceMeter,
       billFileId: x.billFileId,
+      siteId: x.siteId,
+      chargedTo: x.site ? siteLabel(x.site) : null,
       recordedBy: x.createdBy ? (names.get(x.createdBy) ?? null) : null,
     })),
     statusEvents: events.map((e) => ({
@@ -590,7 +633,7 @@ export async function updateMachine(
       )) as [{ first: string | null }];
       if (input.purchaseDate && first && input.purchaseDate > first) {
         throw new AppError(FIX, {
-          purchaseDate: [`Cannot be after the machine's first location date (${first}).`],
+          purchaseDate: [t.machines.errors.purchaseAfterFirstLocation(formatDate(first))],
         });
       }
       applyDetails(m, input);
@@ -637,7 +680,7 @@ export async function moveMachine(
       [m.id],
     )) as [{ last: string | null }];
     if (last && input.movedOn < last)
-      throw new AppError(FIX, { movedOn: [`Cannot be before its last move (${last}).`] });
+      throw new AppError(FIX, { movedOn: [t.machines.errors.moveBeforeLast(formatDate(last))] });
     if (input.movedByEmployeeId) {
       const e = await em
         .getRepository(Employee)
@@ -706,8 +749,11 @@ export async function addMaintenance(
       });
     }
 
+    const chargedSite = input.siteId ? await visitedSite(em, m.id, input.siteId, input.date) : null;
+
     await em.getRepository(MachineMaintenance).save(
       em.getRepository(MachineMaintenance).create({
+        siteId: input.siteId,
         machineId: m.id,
         date: input.date,
         type: input.type,
@@ -750,7 +796,8 @@ export async function addMaintenance(
       entityId: m.id,
       action: 'UPDATE',
       newValue: {
-        maintenance: `${t.machines.maintenanceTypes[input.type]} on ${input.date}: ${input.description} — ${formatLkr(input.cost)}`,
+        maintenance: `${t.machines.maintenanceTypes[input.type]} on ${formatDate(input.date)}: ${input.description} — ${formatLkr(input.cost)}`,
+        ...(chargedSite ? { chargedTo: siteLabel(chargedSite) } : {}),
         ...(changes.status ? { status: 'WORKING' } : {}),
       },
       ...(changes.status ? { oldValue: { status: m.status } } : {}),
@@ -853,6 +900,17 @@ export async function countMachinesAtSite(
   const [{ n }] = (await em.query(
     `SELECT count(*)::int AS n FROM machines WHERE "siteId" = $1 AND "locationType" = 'SITE' AND "deletedAt" IS NULL AND status NOT IN ('MISSING', 'LOST', 'DISPOSED')`,
     [siteId],
+  )) as [{ n: number }];
+  return n;
+}
+
+/** Machines still on completed or cancelled sites (for the dashboard). */
+export async function countMachinesWaitingReturn(em: EntityManager | DataSource): Promise<number> {
+  const [{ n }] = (await em.query(
+    `SELECT count(*)::int AS n FROM machines m JOIN sites s ON s.id = m."siteId"
+      WHERE m."locationType" = 'SITE' AND m."deletedAt" IS NULL
+        AND m.status IN ('WORKING', 'UNDER_REPAIR', 'BROKEN') AND s.status = ANY($1)`,
+    [FINISHED_SITE_STATUSES],
   )) as [{ n: number }];
   return n;
 }

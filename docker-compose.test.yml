@@ -1,0 +1,27 @@
+# Test environment only: a throwaway PostgreSQL 16 for integration tests.
+# Data lives in memory (tmpfs) and is gone after `npm run test:db:down`.
+#   npm run test:db:up      start it (waits until ready)
+#   npm run test:int        migrate it and run the integration tests
+#   npm run test:db:down    remove it
+# Own project name, so it can never replace the dev database (same folder, same service name).
+name: nextcon-test
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: nextcon-db-test
+    environment:
+      POSTGRES_DB: nextcon_test
+      POSTGRES_USER: nextcon_test
+      POSTGRES_PASSWORD: nextcon_test_password
+      TZ: Asia/Colombo
+      PGTZ: Asia/Colombo
+    ports:
+      - '127.0.0.1:5434:5432'
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U nextcon_test -d nextcon_test']
+      interval: 2s
+      timeout: 3s
+      retries: 20

@@ -1,3 +1,7 @@
+import { AddSitePlanAndProgress1795863300387 } from './1795863300387-AddSitePlanAndProgress';
+import { AddClientPortal1795846150676 } from './1795846150676-AddClientPortal';
+import { AddClientRole1795846150675 } from './1795846150675-AddClientRole';
+import { AddRepairSite1795746426861 } from './1795746426861-AddRepairSite';
 import { AddAuthTokens1795662790405 } from './1795662790405-AddAuthTokens';
 import { AddSuppliers1795619862004 } from './1795619862004-AddSuppliers';
 import { AddPayroll1795616545991 } from './1795616545991-AddPayroll';
@@ -18,4 +22,8 @@ export const migrations = [
   AddPayroll1795616545991,
   AddSuppliers1795619862004,
   AddAuthTokens1795662790405,
+  AddRepairSite1795746426861,
+  AddClientRole1795846150675,
+  AddClientPortal1795846150676,
+  AddSitePlanAndProgress1795863300387,
 ];

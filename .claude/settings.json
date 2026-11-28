@@ -13,6 +13,9 @@
       "Bash(docker system prune:*)",
       "Bash(docker volume rm:*)",
       "Bash(docker volume prune:*)",
+      "Read(./.env.production)",
+      "Edit(./.env.production)",
+      "Write(./.env.production)",
       "mcp__Claude_Browser__preview_start",
       "mcp__terminal__run_in_terminal",
       "mcp__webstorm__execute_terminal_command",
@@ -23,8 +26,6 @@
       "Write(./.env)",
       "Edit(./.env.local)",
       "Write(./.env.local)",
-      "Edit(./.env.production)",
-      "Write(./.env.production)",
       "Edit(./package.json)",
       "Edit(./package-lock.json)"
     ]

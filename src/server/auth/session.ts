@@ -23,6 +23,8 @@ export interface SessionUser {
   email: string | null;
   role: Role;
   mustChangePassword: boolean;
+  /** The client a CLIENT user belongs to; null for staff. */
+  clientId: string | null;
   /** The sign-in this request belongs to. */
   sessionId: string;
 }
@@ -121,6 +123,7 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
     email: user.email,
     role: user.role, // always the DB role, never the token's
     mustChangePassword: user.mustChangePassword,
+    clientId: user.clientId,
     sessionId: claims.sid,
   };
 });

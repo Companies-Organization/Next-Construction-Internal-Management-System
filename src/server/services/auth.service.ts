@@ -1,5 +1,5 @@
 import 'server-only';
-import type { DataSource } from 'typeorm';
+import type { DataSource, EntityManager } from 'typeorm';
 import { t } from '@/lib/strings/en';
 import { User } from '@/server/entities';
 import { LOCKOUT } from '@/server/auth/rate-limit';
@@ -10,6 +10,7 @@ import { recordAudit } from './audit.service';
 import {
   hashToken,
   issueSession,
+  lockUser,
   revokeAllForUser,
   revokeSessionIn,
   type ClientInfo,
@@ -22,7 +23,8 @@ export type LoginOutcome =
   | { ok: false; reason: 'invalid' | 'disabled' | 'locked'; retryAfterMinutes?: number };
 
 /**
- * Checks credentials and applies account lockout.
+ * Checks credentials and applies account lockout. A successful sign-in is not recorded here
+ * but with its session (`recordSignIn`).
  * Same "invalid" answer for unknown user and wrong password.
  */
 export async function login(
@@ -82,9 +84,19 @@ export async function login(
 
   if (!user.isActive) return { ok: false, reason: 'disabled' };
 
-  await repo.update(user.id, { failedLoginCount: 0, lockedUntil: null, lastLoginAt: now });
-  await recordAudit(ds.manager, actor, { entityType: 'User', entityId: user.id, action: 'LOGIN' });
   return { ok: true, user };
+}
+
+/** What a successful sign-in changes: saved in the same transaction as its session. */
+async function recordSignIn(em: EntityManager, user: User, ip: string) {
+  await em
+    .getRepository(User)
+    .update(user.id, { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() });
+  await recordAudit(
+    em,
+    { id: user.id, fullName: user.fullName, ip },
+    { entityType: 'User', entityId: user.id, action: 'LOGIN' },
+  );
 }
 
 export type SignInOutcome =
@@ -129,8 +141,25 @@ export async function signIn(
   }
   const outcome = await login(ds, id, password, ip);
   if (!outcome.ok) return outcome;
+  const pair = await issueSession(ds, outcome.user, client, settings, (em) =>
+    recordSignIn(em, outcome.user, ip),
+  );
+  if (!pair) {
+    // Disabled, or the password or role changed, while the password was being checked.
+    const { user } = outcome;
+    await recordAudit(
+      ds.manager,
+      { id: user.id, fullName: user.fullName, ip },
+      {
+        entityType: 'User',
+        entityId: user.id,
+        action: 'LOGIN_FAILED',
+        newValue: { reason: 'account_changed' },
+      },
+    );
+    return { ok: false, reason: 'invalid' };
+  }
   await dbRateLimitReset(ds, `login:acct:${id}`);
-  const pair = await issueSession(ds, outcome.user, client, settings);
   return { ok: true, user: outcome.user, pair };
 }
 
@@ -166,6 +195,7 @@ export async function signOutSession(
       if (row) ({ sessionId, userId } = row);
     }
     if (!sessionId || !userId) return;
+    await lockUser(em, userId);
     await revokeSessionIn(em, sessionId, 'LOGOUT');
     await recordAudit(
       em,
@@ -187,6 +217,7 @@ export async function signOutEverywhere(
   ip: string | null,
 ): Promise<number> {
   return ds.transaction(async (em) => {
+    await lockUser(em, user.id);
     const n = await revokeAllForUser(em, user.id, 'LOGOUT_ALL');
     await recordAudit(
       em,
@@ -210,6 +241,7 @@ export async function signOutOwnSession(
   ip: string | null,
 ): Promise<boolean> {
   return ds.transaction(async (em) => {
+    await lockUser(em, user.id);
     const [own] = (await em.query(
       `SELECT 1 FROM refresh_tokens WHERE "sessionId" = $1 AND "userId" = $2 LIMIT 1`,
       [sessionId, user.id],

@@ -1,0 +1,78 @@
+# Production: one server, run by hand by the owner. Settings come from .env.production
+# (copy .env.production.example). Put a reverse proxy (Caddy/Nginx) in front for HTTPS;
+# the app only listens on 127.0.0.1:3000.
+#
+#   export DEPLOYMENT_ID=$(git rev-parse --short HEAD)
+#   docker compose -f docker-compose.prod.yml --profile tools build
+#   docker compose -f docker-compose.prod.yml up -d db
+#   docker compose -f docker-compose.prod.yml run --rm migrate      # every deploy
+#   docker compose -f docker-compose.prod.yml run --rm seed         # first time only
+#   docker compose -f docker-compose.prod.yml up -d app
+#
+# Backup:  docker compose -f docker-compose.prod.yml exec -T db pg_dump -U nextcon -Fc nextcon > backups/prod-$(date +%F).dump
+name: nextcon-prod
+
+x-env: &env
+  env_file:
+    - path: .env.production
+      required: true
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: nextcon-db-prod
+    <<: *env
+    environment:
+      PGTZ: Asia/Colombo
+    volumes:
+      - nextcon_pg_prod:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build:
+      context: .
+      target: migrate
+      args:
+        DEPLOYMENT_ID: ${DEPLOYMENT_ID:-}
+    image: nextcon-migrate:${DEPLOYMENT_ID:-latest}
+    <<: *env
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles: [tools]
+
+  seed:
+    image: nextcon-migrate:${DEPLOYMENT_ID:-latest}
+    <<: *env
+    command: ['npm', 'run', 'db:seed']
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles: [tools]
+
+  app:
+    build:
+      context: .
+      target: runner
+      args:
+        DEPLOYMENT_ID: ${DEPLOYMENT_ID:-}
+    image: nextcon-app:${DEPLOYMENT_ID:-latest}
+    container_name: nextcon-app
+    <<: *env
+    ports:
+      - '127.0.0.1:3000:3000'
+    volumes:
+      - nextcon_storage:/app/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  nextcon_pg_prod:
+  nextcon_storage:

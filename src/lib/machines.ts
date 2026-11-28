@@ -58,3 +58,60 @@ export function allowedNextStatuses(current: MachineStatus): MachineStatus[] {
 /** Machines that can be moved or serviced right now. */
 export const isInService = (s: MachineStatus): boolean =>
   s === 'WORKING' || s === 'UNDER_REPAIR' || s === 'BROKEN';
+
+/** One move, as far as "where was it" is concerned. Lists of moves are newest first. */
+export interface Stay {
+  movedOn: string;
+  /** Null: the store. */
+  toSiteId: string | null;
+}
+
+/** Where the machine was at the end of `date` (null: store, or before it was recorded). */
+export const siteOnDate = (moves: readonly Stay[], date: string): string | null =>
+  moves.find((m) => m.movedOn <= date)?.toSiteId ?? null;
+
+/** Every site it had been on up to and including `date`: the sites a repair can be charged to. */
+export const sitesVisitedBy = (moves: readonly Stay[], date: string): string[] => [
+  ...new Set(moves.flatMap((m) => (m.movedOn <= date && m.toSiteId ? [m.toSiteId] : []))),
+];
+
+/** Value of the one "Location" list: 'STORE', or a site id. */
+export const STORE_CHOICE = 'STORE';
+
+export const locationChoice = (
+  type: LocationType | undefined,
+  siteId: string | null | undefined,
+): string => (type === 'STORE' ? STORE_CHOICE : type === 'SITE' ? (siteId ?? '') : '');
+
+export const fromLocationChoice = (choice: string): { type: LocationType; siteId: string } =>
+  choice === STORE_CHOICE ? { type: 'STORE', siteId: '' } : { type: 'SITE', siteId: choice };
+
+/** Sites that are over: nothing new goes there, but machines may still be waiting to come back. */
+export const FINISHED_SITE_STATUSES: readonly string[] = ['COMPLETED', 'CANCELLED'];
+
+/** Still physically on a completed or cancelled site (missing, lost or disposed ones excluded). */
+export const isWaitingToReturn = (m: {
+  locationType: LocationType;
+  status: MachineStatus;
+  siteStatus: string | null | undefined;
+}): boolean =>
+  m.locationType === 'SITE' &&
+  isInService(m.status) &&
+  FINISHED_SITE_STATUSES.includes(m.siteStatus ?? '');
+
+export interface LocationOption {
+  value: string;
+  label: string;
+  group: 'store' | 'sites';
+}
+
+/** Options of the Location list: the store, then the given (ongoing) sites, minus `exclude`. */
+export const locationOptions = (
+  storeLabel: string,
+  sites: readonly { value: string; label: string }[],
+  exclude?: string,
+): LocationOption[] =>
+  [
+    { value: STORE_CHOICE, label: storeLabel, group: 'store' as const },
+    ...sites.map((s) => ({ value: s.value, label: s.label, group: 'sites' as const })),
+  ].filter((o) => o.value !== exclude);

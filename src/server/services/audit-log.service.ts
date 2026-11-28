@@ -1,5 +1,6 @@
 import 'server-only';
 import type { DataSource } from 'typeorm';
+import { formatDateValue } from '@/lib/format';
 import type { ParsedListQuery } from '@/lib/validation/list-query';
 import { dateRangeFilter, filterValues, likePattern } from './list-helpers';
 
@@ -36,7 +37,7 @@ export interface AuditLogRow {
 
 function short(v: unknown): string {
   if (v === null || v === undefined || v === '') return '—';
-  const s = typeof v === 'string' ? v : JSON.stringify(v);
+  const s = typeof v === 'string' ? formatDateValue(v) : JSON.stringify(v);
   return s.length > 80 ? `${s.slice(0, 77)}…` : s;
 }
 

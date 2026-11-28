@@ -195,7 +195,8 @@ export const supplierPaymentSchema = z
   .transform((v) => ({
     ...v,
     referenceNo: v.method === 'CASH' ? null : v.referenceNo,
-    allocations: v.allocations.filter((a) => a.amount !== '0.00'),
+    // `row` is the bill's place on screen, so errors still land on it after blank rows go.
+    allocations: v.allocations.flatMap((a, row) => (a.amount === '0.00' ? [] : [{ ...a, row }])),
   }));
 export type SupplierPaymentInput = z.input<typeof supplierPaymentSchema>;
 export type SupplierPaymentData = z.output<typeof supplierPaymentSchema>;

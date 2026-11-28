@@ -7,6 +7,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { BrandMark } from '@/components/layout/BrandMark';
 import { t } from '@/lib/strings/en';
+import { postLoginPath } from '@/server/auth/redirect';
 import { getSession } from '@/server/auth/session';
 import { LoginForm } from './LoginForm';
 
@@ -20,8 +21,8 @@ export default async function LoginPage({
   searchParams: Promise<{ next?: string }>;
 }) {
   const session = await getSession();
-  if (session) redirect(session.mustChangePassword ? '/account/password' : '/dashboard');
   const { next } = await searchParams;
+  if (session) redirect(postLoginPath(session, next));
 
   return (
     <Box

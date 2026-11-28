@@ -17,7 +17,7 @@ import { useNotify } from '@/components/feedback/NotifyProvider';
 import { StatusChip } from '@/components/feedback/StatusChip';
 import { initials } from '@/components/layout/AppShell';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { ROLE_LABELS, ROLES } from '@/lib/auth/roles';
+import { ROLE_LABELS, STAFF_ROLES } from '@/lib/auth/roles';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { t } from '@/lib/strings/en';
 import type { UserRow } from '@/server/services/user.service';
@@ -43,7 +43,7 @@ const FILTERS: FilterDef[] = [
   {
     id: 'role',
     label: t.users.role,
-    options: ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] })),
+    options: STAFF_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] })),
   },
   {
     id: 'isActive',

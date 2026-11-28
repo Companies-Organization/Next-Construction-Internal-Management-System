@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useNotify } from '@/components/feedback/NotifyProvider';
+import { useSubmitBlocked } from '@/components/form/use-hydrated';
 import { applyActionErrors } from '@/components/form/apply-action-errors';
 import { FileUploadField } from '@/components/form/FileUploadField';
 import { FormSelectField, FormTextField } from '@/components/form/fields';
@@ -152,6 +153,7 @@ export function EmployeeForm({ employee, typeOptions, knownCities }: Props) {
     mode: 'onTouched',
   });
   const { control, handleSubmit, setValue, formState, setError: setFieldError } = form;
+  const submitBlocked = useSubmitBlocked(formState, isEdit);
   const [nic, province, employmentType, status, doNotRehire, primaryTypeId] = useWatch({
     control,
     name: ['nic', 'province', 'employmentType', 'status', 'doNotRehire', 'primaryTypeId'],
@@ -185,7 +187,7 @@ export function EmployeeForm({ employee, typeOptions, knownCities }: Props) {
   });
 
   return (
-    <Box component="form" onSubmit={onSubmit} noValidate>
+    <Box component="form" method="post" onSubmit={onSubmit} noValidate>
       <Stack spacing={2.5}>
         {error ? <Alert severity="error">{error}</Alert> : null}
 
@@ -466,7 +468,7 @@ export function EmployeeForm({ employee, typeOptions, knownCities }: Props) {
             type="submit"
             variant="contained"
             loading={formState.isSubmitting}
-            disabled={isEdit && !formState.isDirty}
+            disabled={submitBlocked}
           >
             {isEdit ? t.common.save : S.add}
           </Button>

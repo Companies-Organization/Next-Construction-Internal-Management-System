@@ -1,46 +1,58 @@
 ---
 name: release
-description: How a Next Construction release reaches the one production server — the release queue, the checks before a release, building the Docker images, running migrations and the app by hand, and rolling back. Use when the owner asks to prepare or check a release, or when work reaches stage 7.
+description: How a Next Construction release reaches the one production server — the three environments, the release queue, checks before a release, docker-compose.prod.yml commands (build, migrate, seed, start), backups and rollback. Use when the owner asks to prepare or check a release, set up production, or when work reaches stage 7.
 ---
 
 # Release (Docker on one server, by hand)
 
-The owner releases by hand. Claude prepares and checks the release. Claude never runs commands
-on the server, never pushes, and never commits.
+Three environments (set up 2026-11-26): development (owner's Mac, `.env`, port 5433), test
+(Mac, `.env.test`, throwaway DB on 5434) and production (one server, `.env.production`,
+`docker-compose.prod.yml`). **Production is not live yet.**
+
+The owner releases by hand. Claude prepares and checks the release. Claude never runs
+anything for production, never reads `.env.production`, never pushes, never commits.
 
 ## Before a release (Claude can do this)
 
 1. Read `cicd/RELEASE-QUEUE.md`. List the entries waiting, their migrations and env changes.
-2. Run `.claude/scripts/gates.sh` on the working tree. It must exit 0, including the build.
-3. List new env variables against `.env.example` and `src/server/config/env.ts`. A variable
-   that `env.ts` requires and the server lacks stops the app at start-up
-   (`src/instrumentation.ts`).
-4. If any entry has a migration, read it again: a destructive or slow migration needs a
-   backup on the server first.
-5. Give the owner the command list below, filled in.
+2. Start the test DB if needed (`npm run test:db:up`) and run `.claude/scripts/gates.sh`.
+   It must exit 0, including `int` and the build.
+3. Compare new env variables in `src/server/config/env.ts` with `.env.production.example`;
+   add any new one to the example (with a comment) and tell the owner to add it on the
+   server. A missing required variable stops the app at start-up (`src/instrumentation.ts`).
+4. If an entry has a migration, read it again: destructive or slow ones need the backup step.
+5. Give the owner the commands below, filled in.
 
-## Commands for the owner (from `Dockerfile` and the README "Production" section)
+## First set-up on the server (owner)
+
+1. Install Docker; clone the repo; `cp .env.production.example .env.production`, fill in every
+   `CHANGE_ME` (keys: `npm run keys:generate -- --print` on any machine), `chmod 600`.
+2. Reverse proxy (Caddy/Nginx) for HTTPS to `127.0.0.1:3000`; it must set `X-Forwarded-For`.
+3. Run the deploy commands below, plus `run --rm seed` once for the first admin.
+
+## Deploy (owner, from `docker-compose.prod.yml`)
 
 ```bash
-docker build -t nextcon-app --build-arg DEPLOYMENT_ID=$(git rev-parse --short HEAD) .
-docker build -t nextcon-migrate --target migrate .
-docker run --rm --env-file .env.production nextcon-migrate
-docker run -d -p 3000:3000 --env-file .env.production -v nextcon-storage:/app/storage nextcon-app
+export DEPLOYMENT_ID=$(git rev-parse --short HEAD)
+docker compose -f docker-compose.prod.yml exec -T db pg_dump -U nextcon -Fc nextcon > backups/prod-$(date +%F-%H%M).dump
+docker compose -f docker-compose.prod.yml --profile tools build
+docker compose -f docker-compose.prod.yml up -d db
+docker compose -f docker-compose.prod.yml run --rm migrate
+docker compose -f docker-compose.prod.yml up -d app
+curl -fsS http://127.0.0.1:3000/api/health
 ```
 
-- Take a database backup (`pg_dump`) on the server before migrations. **To confirm**: where
-  the owner keeps production backups.
-- Uploads live in the `nextcon-storage` volume; never remove it.
-- A reverse proxy (Caddy/Nginx) in front sets `X-Forwarded-For` and HTTPS.
-- Check `/api/health` returns 200 after start.
+- Skip the backup line on the very first deploy (no data yet).
+- Images are tagged by commit (`nextcon-app:<sha>`), so the previous one stays for rollback.
+- Volumes `nextcon_pg_prod` (database) and `nextcon_storage` (uploads): never remove them.
+- **To confirm**: where backups are copied off the server (another disk, cloud).
 
 ## Rollback
 
-- App only: start the previous image tag again.
-- With a migration: restore the backup taken before the migration, then start the previous
-  image. Running `down()` in production is a last resort and needs the owner's decision.
-- **To confirm**: does the owner tag images by commit (e.g. `nextcon-app:<sha>`) to keep the
-  previous one? Recommended.
+- App only: `DEPLOYMENT_ID=<previous sha> docker compose -f docker-compose.prod.yml up -d app`.
+- With a migration: restore the backup taken before it
+  (`pg_restore --clean --if-exists` into the db container), then start the previous image.
+  Running `down()` in production is a last resort and the owner's decision.
 
 ## After the release
 

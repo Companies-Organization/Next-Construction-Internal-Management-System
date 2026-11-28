@@ -1,6 +1,7 @@
 'use server';
 import type { ActionResult } from '@/lib/action-result';
 import { changePasswordSchema } from '@/lib/validation/auth';
+import { ANY_ROLE } from '@/lib/auth/roles';
 import { runAction } from '@/server/actions/safe-action';
 import { requireRole } from '@/server/auth/require-role';
 import { getClientIp, setAccessCookie, tokenSettings } from '@/server/auth/session';
@@ -10,7 +11,7 @@ import { changeOwnPassword } from '@/server/services/user.service';
 
 export async function changePasswordAction(raw: unknown): Promise<ActionResult<undefined>> {
   return runAction(changePasswordSchema, raw, async (input) => {
-    const user = await requireRole([], { allowPendingPasswordChange: true });
+    const user = await requireRole(ANY_ROLE, { allowPendingPasswordChange: true });
     const ds = await getDataSource();
     const actor = {
       id: user.id,

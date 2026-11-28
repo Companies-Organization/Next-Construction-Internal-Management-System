@@ -1,4 +1,5 @@
 'use client';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import MuiLink from '@mui/material/Link';
@@ -23,6 +24,11 @@ export function SiteMachines({ machines }: { machines: MachineRow[] }) {
           {M.siteCard.title} ({machines.length})
         </Typography>
       </Box>
+      {machines.some((m) => m.waitingToReturn) ? (
+        <Alert severity="warning" sx={{ m: 2, mb: 0 }}>
+          {M.siteCard.waiting}
+        </Alert>
+      ) : null}
       {machines.length ? (
         <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
           {machines.map((m) => (
@@ -65,6 +71,7 @@ export function SiteMachines({ machines }: { machines: MachineRow[] }) {
               <Box sx={{ display: 'flex', gap: 0.5 }}>
                 <StatusChip label={M.statuses[m.status]} tone={MACHINE_STATUS_TONE[m.status]} />
                 {m.serviceDue ? <StatusChip label={M.serviceDue} tone="warning" /> : null}
+                {m.waitingToReturn ? <StatusChip label={M.waitingToReturn} tone="warning" /> : null}
               </Box>
             </Box>
           ))}

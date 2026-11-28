@@ -5,7 +5,9 @@ import type { SiteCostSummary } from '@/lib/site-costs';
 import { cmpMoney, money, sumMoney } from '@/lib/site-money';
 import type { SiteStatus } from '@/lib/sites';
 import { wagesOwed } from './payroll.service';
+import { countPendingRequests } from './payment-request.service';
 import { siteCosts } from './site-costs.service';
+import { countMachinesWaitingReturn } from './machine.service';
 
 const today = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' });
 const m2 = (v: string | number | null | undefined) => money(new Decimal(v ?? 0));
@@ -37,6 +39,10 @@ export interface Dashboard {
   wagesOwed: string;
   employeesOwed: number;
   wagesLate: number;
+  /** Client payment requests waiting for the admin. */
+  requestsWaiting: number;
+  /** Machines still on completed or cancelled sites. */
+  machinesWaiting: number;
   budget: { near: number; over: number };
   running: DashboardSite[];
 }
@@ -121,6 +127,8 @@ export async function getDashboard(ds: DataSource): Promise<Dashboard> {
     wagesOwed: sumMoney(owedWages.map((w) => w.owed)),
     employeesOwed: owedWages.length,
     wagesLate: late,
+    requestsWaiting: await countPendingRequests(ds),
+    machinesWaiting: await countMachinesWaitingReturn(ds),
     budget: {
       near: open.filter((s) => costs.get(s.id)?.budgetLevel === 'NEAR').length,
       over: open.filter((s) => costs.get(s.id)?.budgetLevel === 'OVER').length,

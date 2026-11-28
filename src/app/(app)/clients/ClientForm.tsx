@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm, useWatch, type Resolver } from 'react-hook-form';
 import { useNotify } from '@/components/feedback/NotifyProvider';
+import { useSubmitBlocked } from '@/components/form/use-hydrated';
 import { applyActionErrors } from '@/components/form/apply-action-errors';
 import { EmailListField } from '@/components/form/EmailListField';
 import { FormSelectField, FormTextField } from '@/components/form/fields';
@@ -116,6 +117,7 @@ export function ClientForm({
     mode: 'onTouched',
   });
   const { control, handleSubmit, setValue, formState, setError: setFieldError } = form;
+  const submitBlocked = useSubmitBlocked(formState, isEdit);
   const [clientType, origin, province, nic] = useWatch({
     control,
     name: ['clientType', 'origin', 'province', 'nic'],
@@ -148,7 +150,7 @@ export function ClientForm({
   });
 
   return (
-    <Box component="form" onSubmit={onSubmit} noValidate>
+    <Box component="form" method="post" onSubmit={onSubmit} noValidate>
       <Stack spacing={2.5}>
         {error ? <Alert severity="error">{error}</Alert> : null}
 
@@ -370,7 +372,7 @@ export function ClientForm({
             type="submit"
             variant="contained"
             loading={formState.isSubmitting}
-            disabled={isEdit && !formState.isDirty}
+            disabled={submitBlocked}
           >
             {isEdit ? t.common.save : S.add}
           </Button>

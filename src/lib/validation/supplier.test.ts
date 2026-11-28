@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { supplierPaymentSchema } from './supplier';
+
+const bill = (n: number) => `${`${n}`.repeat(8)}-1111-4111-8111-111111111111`;
+
+const payment = (amount: string, typed: string[]) => ({
+  supplierId: bill(9),
+  paymentDate: '2026-01-05',
+  amount,
+  method: 'CASH',
+  referenceNo: '',
+  notes: '',
+  allocations: typed.map((a, i) => ({ deliveryId: bill(i + 1), amount: a })),
+});
+
+describe('supplier payment rows', () => {
+  it('keeps the row each amount was typed in', () => {
+    const out = supplierPaymentSchema.parse(payment('700', ['', '500', '0', '200']));
+    expect(out.allocations).toEqual([
+      { deliveryId: bill(2), amount: '500.00', row: 1 },
+      { deliveryId: bill(4), amount: '200.00', row: 3 },
+    ]);
+  });
+
+  it('drops blank and zero rows', () => {
+    const out = supplierPaymentSchema.parse(payment('500', ['', '500', '0.00']));
+    expect(out.allocations.map((a) => a.amount)).toEqual(['500.00']);
+  });
+
+  it('takes the row from the position, not from what was sent', () => {
+    const input = payment('500', ['', '500']);
+    const out = supplierPaymentSchema.parse({
+      ...input,
+      allocations: input.allocations.map((a) => ({ ...a, row: 99 })),
+    });
+    expect(out.allocations.map((a) => a.row)).toEqual([1]);
+  });
+});

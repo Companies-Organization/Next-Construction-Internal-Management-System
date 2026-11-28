@@ -1,7 +1,9 @@
-import 'dotenv/config';
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { buildDataSourceOptions } from '../src/server/db/options';
+import { loadEnvFiles } from './_env';
+
+loadEnvFiles();
 
 export async function openDataSource(): Promise<DataSource> {
   const url = process.env.DATABASE_URL;

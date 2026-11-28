@@ -12,6 +12,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    // Integration tests need the test database: npm run test:int (vitest.integration.mts).
+    exclude: ['src/**/*.int.test.ts', 'node_modules/**'],
     env: {
       JWT_SECRET: 'test-secret-that-is-at-least-32-characters-long',
       DATABASE_URL: 'postgres://test:test@localhost:5432/test',

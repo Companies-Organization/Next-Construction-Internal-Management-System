@@ -102,23 +102,52 @@ async function insertRefresh(
   return { row, raw };
 }
 
-/** Starts a new signed-in session for a user who has just proved who they are. */
+/**
+ * One lock order for sign-ins: the user row first, then that user's tokens. User changes hold
+ * the row FOR UPDATE, so they and any token work wait for each other, instead of deadlocking or
+ * missing a token. NO KEY UPDATE leaves the tokens' foreign key to the row free.
+ */
+export async function lockUser(em: EntityManager, userId: string) {
+  const [row] = (await em.query(
+    `SELECT "isActive", "tokenVersion" FROM users
+      WHERE id = $1 AND "deletedAt" IS NULL FOR NO KEY UPDATE`,
+    [userId],
+  )) as { isActive: boolean; tokenVersion: number }[];
+  return row;
+}
+
+/**
+ * Starts a new signed-in session for a user who has just proved who they are. Returns null if
+ * the account was disabled, or its password or role changed, since `user` was read.
+ */
 export async function issueSession(
   ds: DataSource,
   user: User,
   client: ClientInfo,
   s: TokenSettings,
-): Promise<TokenPair> {
+  /**
+   * Runs once the account is accepted: what must be saved together with the session. It must
+   * write through `em` only; another connection would wait for the user lock held here.
+   */
+  onAccepted?: (em: EntityManager) => Promise<void>,
+): Promise<TokenPair | null> {
   const sessionId = randomUUID();
   const now = new Date();
-  const { row, raw } = await insertRefresh(ds.manager, {
-    userId: user.id,
-    sessionId,
-    sessionStartedAt: now,
-    sessionExpiresAt: new Date(now.getTime() + days(s.sessionMaxDays)),
-    refreshDays: s.refreshDays,
-    client,
+  const saved = await ds.transaction(async (em) => {
+    const current = await lockUser(em, user.id);
+    if (!current?.isActive || current.tokenVersion !== user.tokenVersion) return null;
+    await onAccepted?.(em);
+    return insertRefresh(em, {
+      userId: user.id,
+      sessionId,
+      sessionStartedAt: now,
+      sessionExpiresAt: new Date(now.getTime() + days(s.sessionMaxDays)),
+      refreshDays: s.refreshDays,
+      client,
+    });
   });
+  if (!saved) return null;
+  const { row, raw } = saved;
   const access = await accessFor(user, sessionId, s);
   return {
     accessToken: access.token,
@@ -144,6 +173,12 @@ export async function refreshSession(
   const hash = hashToken(raw);
   return ds.transaction(async (em) => {
     const repo = em.getRepository(RefreshToken);
+    const [owner] = (await em.query(`SELECT "userId" FROM refresh_tokens WHERE "tokenHash" = $1`, [
+      hash,
+    ])) as { userId: string }[];
+    if (!owner) return { ok: false, reason: 'invalid' } as const;
+    await lockUser(em, owner.userId);
+    // Read again under the lock: a sign-out or user change may have just retired the token.
     const [found] = (await em.query(
       `SELECT id FROM refresh_tokens WHERE "tokenHash" = $1 FOR UPDATE`,
       [hash],

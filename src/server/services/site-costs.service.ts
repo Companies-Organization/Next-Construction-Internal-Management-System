@@ -9,12 +9,6 @@ import { money, sumMoney } from '@/lib/site-money';
 type Db = DataSource | EntityManager;
 const m2 = (v: string | number | null | undefined) => money(new Decimal(v ?? 0));
 
-/** SQL: the site a machine was on for a given maintenance row `mm` (null = store). */
-const REPAIR_SITE_SQL = `(SELECT CASE WHEN mv."toType" = 'SITE' THEN mv."toSiteId" END
-    FROM machine_movements mv
-   WHERE mv."machineId" = mm."machineId" AND mv."movedOn" <= mm.date AND mv."deletedAt" IS NULL
-   ORDER BY mv."movedOn" DESC, mv."createdAt" DESC LIMIT 1)`;
-
 const bySite = (rows: { siteId: string; v: string }[]) => new Map(rows.map((r) => [r.siteId, r.v]));
 
 /**
@@ -77,11 +71,10 @@ export async function siteCosts(db: Db, siteIds: string[]): Promise<Map<string, 
           GROUP BY d."siteId"`,
         ids,
       ),
+      // Repairs and services count for the site chosen when they were recorded.
       db.query(
-        `SELECT x."siteId", SUM(x.cost)::text AS v FROM (
-            SELECT mm.cost, ${REPAIR_SITE_SQL} AS "siteId"
-              FROM machine_maintenance mm WHERE mm."deletedAt" IS NULL) x
-          WHERE x."siteId" = ANY($1) GROUP BY x."siteId"`,
+        `SELECT "siteId", SUM(cost)::text AS v FROM machine_maintenance
+          WHERE "siteId" = ANY($1) AND "deletedAt" IS NULL GROUP BY "siteId"`,
         ids,
       ),
     ]);
@@ -187,12 +180,11 @@ export async function estimatedLabour(db: Db, siteIds: string[]): Promise<Map<st
 /** Repairs charged to one site, for the site report. */
 export async function siteRepairs(db: Db, siteId: string) {
   return (await db.query(
-    `SELECT * FROM (
-       SELECT mm.id, mm.date::text AS date, mm.type, mm.description, mm.cost::text AS cost, mm.vendor,
-              m."machineNo", m.name AS "machineName", ${REPAIR_SITE_SQL} AS "siteId"
-         FROM machine_maintenance mm JOIN machines m ON m.id = mm."machineId"
-        WHERE mm."deletedAt" IS NULL) x
-      WHERE x."siteId" = $1 ORDER BY x.date`,
+    `SELECT mm.id, mm.date::text AS date, mm.type, mm.description, mm.cost::text AS cost, mm.vendor,
+            m."machineNo", m.name AS "machineName"
+       FROM machine_maintenance mm JOIN machines m ON m.id = mm."machineId"
+      WHERE mm."siteId" = $1 AND mm."deletedAt" IS NULL
+      ORDER BY mm.date`,
     [siteId],
   )) as {
     id: string;

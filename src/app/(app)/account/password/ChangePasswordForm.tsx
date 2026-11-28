@@ -8,13 +8,16 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { applyActionErrors } from '@/components/form/apply-action-errors';
 import { FormPasswordField } from '@/components/form/fields';
+import { useHydrated } from '@/components/form/use-hydrated';
 import { useNotify } from '@/components/feedback/NotifyProvider';
 import { t } from '@/lib/strings/en';
 import { changePasswordSchema, type ChangePasswordInput } from '@/lib/validation/auth';
 import { changePasswordAction } from './actions';
 
-export function ChangePasswordForm() {
+/** `redirectTo`: where to go after saving (the portal sends its clients to /portal). */
+export function ChangePasswordForm({ redirectTo = '/dashboard' }: { redirectTo?: string }) {
   const router = useRouter();
+  const ready = useHydrated();
   const notify = useNotify();
   const [error, setError] = useState<string | null>(null);
   const {
@@ -38,12 +41,14 @@ export function ChangePasswordForm() {
     }
     reset();
     notify.success(t.account.passwordChanged);
-    router.push('/dashboard');
+    router.push(redirectTo);
     router.refresh();
   });
 
+  // POST and a disabled button: a press before the script loads must never put the
+  // passwords in the address.
   return (
-    <form onSubmit={onSubmit} noValidate>
+    <form method="post" onSubmit={onSubmit} noValidate>
       <Stack spacing={2}>
         {error ? <Alert severity="error">{error}</Alert> : null}
         <FormPasswordField
@@ -68,6 +73,7 @@ export function ChangePasswordForm() {
         <Button
           type="submit"
           variant="contained"
+          disabled={!ready}
           loading={formState.isSubmitting}
           sx={{ alignSelf: 'flex-start' }}
         >

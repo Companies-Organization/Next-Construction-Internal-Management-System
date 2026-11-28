@@ -12,11 +12,19 @@ import {
   variationSchema,
   voidPaymentSchema,
 } from '@/lib/validation/site';
+import {
+  deletePlanTaskSchema,
+  planTaskSchema,
+  updatePlanTaskSchema,
+} from '@/lib/validation/site-plan';
+import { deleteProgressSchema } from '@/lib/validation/site-progress';
 import { actorFor } from '@/server/actions/actor';
 import { runAction } from '@/server/actions/safe-action';
 import { requireRole } from '@/server/auth/require-role';
 import { getDataSource } from '@/server/db/data-source';
 import * as costs from '@/server/services/site-costs.service';
+import * as plan from '@/server/services/site-plan.service';
+import * as progress from '@/server/services/site-progress.service';
 import * as sites from '@/server/services/site.service';
 
 /** Sites and client money are Admin-only for now; other roles get their own access later. */
@@ -120,5 +128,38 @@ export async function getSiteReportAction(raw: unknown): Promise<ActionResult<co
   return runAction(idSchema, raw, async ({ id }) => {
     await requireRole(ROLES);
     return costs.getSiteReport(await getDataSource(), id);
+  });
+}
+
+// ---------- Work plan and daily progress: the admin's own changes ----------
+// Marking tasks done and saving progress is shared with supervisors: `site-work/actions.ts`.
+
+export async function createPlanTaskAction(raw: unknown): Promise<ActionResult<plan.PlanTaskView>> {
+  return runAction(planTaskSchema, raw, async (input) => {
+    const actor = await actorFor(ROLES);
+    return plan.createPlanTask(await getDataSource(), input, actor);
+  });
+}
+
+export async function updatePlanTaskAction(raw: unknown): Promise<ActionResult<plan.PlanTaskView>> {
+  return runAction(updatePlanTaskSchema, raw, async (input) => {
+    const actor = await actorFor(ROLES);
+    return plan.updatePlanTask(await getDataSource(), input, actor);
+  });
+}
+
+export async function deletePlanTaskAction(raw: unknown): Promise<ActionResult<undefined>> {
+  return runAction(deletePlanTaskSchema, raw, async ({ id }) => {
+    const actor = await actorFor(ROLES);
+    await plan.deletePlanTask(await getDataSource(), id, actor);
+    return undefined;
+  });
+}
+
+export async function deleteProgressAction(raw: unknown): Promise<ActionResult<undefined>> {
+  return runAction(deleteProgressSchema, raw, async ({ id }) => {
+    const actor = await actorFor(ROLES);
+    await progress.deleteProgress(await getDataSource(), id, actor);
+    return undefined;
   });
 }

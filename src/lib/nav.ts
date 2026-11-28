@@ -13,7 +13,9 @@ export type NavIcon =
   | 'payroll'
   | 'suppliers'
   | 'deliveries'
-  | 'security';
+  | 'requests'
+  | 'security'
+  | 'mySites';
 
 export interface NavItem {
   href: string;
@@ -21,6 +23,10 @@ export interface NavItem {
   icon: NavIcon;
   /** Empty = every signed-in role. ADMIN always sees everything. */
   roles: Role[];
+  /** Only a site supervisor's menu has it (not even the admin's): it lists their own sites. */
+  supervisorOnly?: boolean;
+  /** Active only on this exact address, not on the pages under it. */
+  exact?: boolean;
 }
 
 export interface NavSection {
@@ -29,6 +35,17 @@ export interface NavSection {
 }
 
 export const NAV: NavSection[] = [
+  {
+    items: [
+      {
+        href: '/my-sites',
+        label: t.nav.mySites,
+        icon: 'mySites',
+        roles: ['SITE_SUPERVISOR'],
+        supervisorOnly: true,
+      },
+    ],
+  },
   {
     label: t.nav.overview,
     items: [{ href: '/dashboard', label: t.nav.dashboard, icon: 'dashboard', roles: [] }],
@@ -46,6 +63,12 @@ export const NAV: NavSection[] = [
     label: t.nav.people,
     items: [
       { href: '/clients', label: t.nav.clients, icon: 'clients', roles: ['ADMIN'] },
+      {
+        href: '/payment-requests',
+        label: t.nav.paymentRequests,
+        icon: 'requests',
+        roles: ['ADMIN'],
+      },
       { href: '/employees', label: t.nav.employees, icon: 'employees', roles: ['ADMIN'] },
       { href: '/payroll', label: t.nav.payroll, icon: 'payroll', roles: ['ADMIN'] },
       { href: '/suppliers', label: t.nav.suppliers, icon: 'suppliers', roles: ['ADMIN'] },
@@ -97,12 +120,17 @@ export const NAV: NavSection[] = [
 ];
 
 export function navForRole(role: Role): NavSection[] {
-  return NAV.map((s) => ({
-    ...s,
-    items: s.items.filter(
-      (i) => role === 'ADMIN' || i.roles.length === 0 || i.roles.includes(role),
-    ),
-  })).filter((s) => s.items.length > 0);
+  // A client has no staff menu at all.
+  if (role === 'CLIENT') return [];
+  const visible = (i: NavItem) => {
+    // A supervisor sees only the items made for them; nobody else sees those.
+    if (role === 'SITE_SUPERVISOR') return !!i.supervisorOnly;
+    if (i.supervisorOnly) return false;
+    return role === 'ADMIN' || i.roles.length === 0 || i.roles.includes(role);
+  };
+  return NAV.map((s) => ({ ...s, items: s.items.filter(visible) })).filter(
+    (s) => s.items.length > 0,
+  );
 }
 
 /** Titles for pages that are not in the menu, for the breadcrumb trail. */

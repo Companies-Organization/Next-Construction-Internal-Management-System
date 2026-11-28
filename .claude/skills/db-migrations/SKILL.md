@@ -24,7 +24,9 @@ PostgreSQL 16 with TypeORM 1.1. `synchronize` is off; every schema change is a m
    - sequences for document numbers (`CREATE SEQUENCE "site_no_seq" START 1`) and backfills
 5. Apply: `npm run db:migrate`. Then run the generator again with a throwaway name: it must
    say "No changes in entities" (no drift). `gates.sh` checks this too.
-6. Check `down()` undoes `up()` in reverse order. **Do not run** `npm run db:migrate:revert`
+6. Run `npm run test:db:up && npm run test:int`: the test DB applies every migration from
+   zero, so a broken migration fails there.
+7. Check `down()` undoes `up()` in reverse order. **Do not run** `npm run db:migrate:revert`
    without asking the owner (the hook blocks it).
 
 ## Conventions (from the existing migrations)
@@ -41,10 +43,11 @@ PostgreSQL 16 with TypeORM 1.1. `synchronize` is off; every schema change is a m
 ## Existing migrations (in order)
 
 InitAuth, AddEmployees, AddClients, AddSites, AddMachines, AddAttendance, AddPayroll,
-AddSuppliers, AddAuthTokens.
+AddSuppliers, AddAuthTokens, AddRepairSite, AddClientRole, AddClientPortal, AddSitePlanAndProgress.
 
 ## Production
 
-Migrations run with the Docker `migrate` target before the new app starts (see `release`).
+Migrations run with `docker compose -f docker-compose.prod.yml run --rm migrate` before the
+new app starts, by the owner (see `release`). Claude never runs them.
 A migration that rewrites a large table or drops data is size L and must be listed in
 `cicd/RELEASE-QUEUE.md` with a backup step.

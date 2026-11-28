@@ -215,7 +215,7 @@ function EditDialog({
 }
 
 const TABLE_SX = {
-  '& th': { bgcolor: '#EDF3F7', fontWeight: 500, whiteSpace: 'nowrap' },
+  '& th': { bgcolor: 'tableHead', fontWeight: 500, whiteSpace: 'nowrap' },
   '& td, & th': { py: 1.25 },
 };
 

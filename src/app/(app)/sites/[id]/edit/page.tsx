@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { t } from '@/lib/strings/en';
 import { requirePageRole } from '@/server/auth/require-role';
 import { getDataSource } from '@/server/db/data-source';
+import { countMachinesAtSite } from '@/server/services/machine.service';
 import { getSite, siteFormOptions } from '@/server/services/site.service';
 import { SiteForm } from '../../SiteForm';
 
@@ -17,11 +18,14 @@ export default async function EditSitePage({ params }: { params: Promise<{ id: s
   const ds = await getDataSource();
   const site = await getSite(ds, id);
   if (!site) notFound();
-  const options = await siteFormOptions(ds, site);
+  const [options, machinesOnSite] = await Promise.all([
+    siteFormOptions(ds, site),
+    countMachinesAtSite(ds, site.id),
+  ]);
   return (
     <>
       <PageHeader title={t.sites.editTitle(site.siteNo)} subtitle={site.name} />
-      <SiteForm site={site} options={options} />
+      <SiteForm site={site} options={options} machinesOnSite={machinesOnSite} />
     </>
   );
 }

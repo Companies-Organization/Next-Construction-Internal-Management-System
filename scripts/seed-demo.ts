@@ -12,6 +12,7 @@
  */
 import type { DataSource } from 'typeorm';
 import { advanceSchema, createPayRunSchema } from '../src/lib/validation/payroll';
+import { siteOnDate } from '../src/lib/machines';
 import { assignSchema, attendanceSheetSchema } from '../src/lib/validation/attendance';
 import { clientSchema } from '../src/lib/validation/client';
 import { employeeSchema } from '../src/lib/validation/employee';
@@ -1216,11 +1217,14 @@ async function run(ds: DataSource, actor: Actor): Promise<void> {
     what: string,
     cost: string,
     vendor: string,
-  ) =>
-    machines.addMaintenance(
+  ) => {
+    // Charge the site the machine was on that day.
+    const moves = (await machines.getMachine(ds, mch.get(name)!))!.movements;
+    await machines.addMaintenance(
       ds,
       maintenanceSchema.parse({
         machineId: mch.get(name),
+        siteId: siteOnDate(moves, ago(daysAgo)),
         date: ago(daysAgo),
         type,
         description: what,
@@ -1234,6 +1238,7 @@ async function run(ds: DataSource, actor: Actor): Promise<void> {
       }),
       actor,
     );
+  };
   await service(
     'Concrete mixer (1 bag)',
     60,

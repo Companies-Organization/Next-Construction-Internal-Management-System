@@ -7,6 +7,7 @@ export const FILE_PURPOSES = [
   'MACHINE_PHOTO',
   'MAINTENANCE_BILL',
   'SUPPLIER_BILL',
+  'PROGRESS_PHOTO',
 ] as const;
 export type FilePurpose = (typeof FILE_PURPOSES)[number];
 
@@ -19,6 +20,7 @@ export const PURPOSE_RULES: Record<FilePurpose, { mimes: AllowedMime[]; maxBytes
     maxBytes: 5 * 1024 * 1024,
   },
   SITE_PHOTO: { mimes: ['image/jpeg', 'image/png', 'image/webp'], maxBytes: 8 * 1024 * 1024 },
+  PROGRESS_PHOTO: { mimes: ['image/jpeg', 'image/png', 'image/webp'], maxBytes: 8 * 1024 * 1024 },
   MACHINE_PHOTO: { mimes: ['image/jpeg', 'image/png', 'image/webp'], maxBytes: 8 * 1024 * 1024 },
   MAINTENANCE_BILL: {
     mimes: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],

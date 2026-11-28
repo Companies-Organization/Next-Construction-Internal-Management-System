@@ -23,9 +23,12 @@ import { MachineMovement } from './machine-movement.entity';
 import { MachineStatusEvent } from './machine-status-event.entity';
 import { Machine } from './machine.entity';
 import { ClientPayment } from './client-payment.entity';
+import { ClientPaymentRequest } from './client-payment-request.entity';
 import { SitePaymentStage } from './site-payment-stage.entity';
 import { SiteVariation } from './site-variation.entity';
 import { Site } from './site.entity';
+import { SitePlanTask } from './site-plan-task.entity';
+import { SiteDailyProgress } from './site-daily-progress.entity';
 import { ClientPhone } from './client-phone.entity';
 import { ContractType } from './contract-type.entity';
 import { SiteWorkType } from './site-work-type.entity';
@@ -63,6 +66,9 @@ export {
   MachineStatusEvent,
   Client,
   ClientPayment,
+  ClientPaymentRequest,
+  SitePlanTask,
+  SiteDailyProgress,
   Site,
   SitePaymentStage,
   SiteVariation,
@@ -94,6 +100,9 @@ export const entities = [
   SitePaymentStage,
   SiteVariation,
   ClientPayment,
+  ClientPaymentRequest,
+  SitePlanTask,
+  SiteDailyProgress,
   MachineCategory,
   Machine,
   MachineMovement,

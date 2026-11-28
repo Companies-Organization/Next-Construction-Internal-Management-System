@@ -2,6 +2,7 @@ import { Check, Column, Entity, Index, JoinColumn, ManyToOne, type Relation } fr
 import { MAINTENANCE_TYPES, type MaintenanceType } from '@/lib/machines';
 import { AuditedEntity } from './base.entity';
 import { Machine } from './machine.entity';
+import { Site } from './site.entity';
 
 /** A service, repair or inspection, with its cost. */
 @Entity({ name: 'machine_maintenance' })
@@ -43,4 +44,13 @@ export class MachineMaintenance extends AuditedEntity {
   /** Photo/PDF of the bill. */
   @Column({ type: 'uuid', nullable: true })
   billFileId: string | null;
+
+  /** The site that pays for this work, chosen when it is recorded. Null: no site. */
+  @Index('IDX_machine_maintenance_site')
+  @Column({ type: 'uuid', nullable: true })
+  siteId: string | null;
+
+  @ManyToOne(() => Site, { onDelete: 'RESTRICT', nullable: true })
+  @JoinColumn({ name: 'siteId' })
+  site: Relation<Site> | null;
 }

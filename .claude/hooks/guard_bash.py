@@ -33,6 +33,13 @@ GIT_ALT = (
     "The owner does all git work on main by hand. Leave the change in the working tree and "
     "add an entry (with a suggested commit message) to cicd/RELEASE-QUEUE.md."
 )
+TEST_COMPOSE = "docker-compose.test.yml"
+TEST_CONTAINER = "nextcon-db-test"
+PROD_COMPOSE = "docker-compose.prod.yml"
+PROD_ALT = (
+    "Production is the owner's: Claude never runs, migrates, seeds or reads anything for it. "
+    "Prepare the steps (release skill) and give the owner the commands."
+)
 RUN_ALT = (
     "The owner runs the app and the database. Use the app at http://localhost:3000 if it is "
     "up; otherwise ask the owner to start it (npm run dev / npm run db:up)."
@@ -160,11 +167,22 @@ def check_docker(w: list[str]) -> Decision | None:
     if not args:
         return None
     if args[0] == "compose":
-        verbs = [a for a in args[1:] if not a.startswith("-")]
-        if any(v in ("up", "down", "start", "stop", "restart", "rm", "kill", "pause") for v in verbs):
+        files = [args[i + 1] for i, a in enumerate(args[:-1]) if a in ("-f", "--file")]
+        with_value = ("-f", "--file", "--env-file", "-p", "--project-name", "--profile", "--project-directory")
+        values = {args[i + 1] for i, a in enumerate(args[:-1]) if a in with_value}
+        verbs = [a for a in args[1:] if not a.startswith("-") and a not in values]
+        if any(f.rsplit("/", 1)[-1] == PROD_COMPOSE for f in files) and verbs[:1] != ["config"]:
+            return ("deny", PROD_ALT)
+        # The test database is Claude's to start and stop (owner's decision, 2026-11-26).
+        if files and all(f.rsplit("/", 1)[-1] == TEST_COMPOSE for f in files):
+            return None
+        if any(v in ("up", "down", "start", "stop", "restart", "rm", "kill", "pause", "run", "create") for v in verbs):
             return ("deny", f"`docker compose` would start or stop containers. {RUN_ALT}")
         return None
     if args[0] in ("start", "stop", "restart", "kill", "rm", "rmi", "pause"):
+        targets = [a for a in args[1:] if not a.startswith("-")]
+        if targets and all(t == TEST_CONTAINER for t in targets) and args[0] != "rmi":
+            return None
         return ("deny", f"`docker {args[0]}` changes the owner's containers. {RUN_ALT}")
     if args[0] in ("system", "volume", "image", "container", "builder", "network") and len(args) > 1 and args[1] in ("prune", "rm", "remove"):
         return ("deny", "Docker clean-ups can delete the owner's database volume and images. Tell the owner what to remove and let them do it.")
@@ -205,6 +223,14 @@ def check_misc(w: list[str]) -> Decision | None:
     return None
 
 
+def check_production(part: str) -> Decision | None:
+    if re.search(r"(^|[\s=/])\.env\.production(?!\.example)\b", part):
+        return ("deny", PROD_ALT)
+    if re.search(r"\bNODE_ENV=production\b", part) and re.search(r"\b(db:|migrate|seed|psql|test-users)", part):
+        return ("deny", PROD_ALT)
+    return None
+
+
 def decide(cmd: str, depth: int = 0) -> Decision | None:
     cmd = strip_heredocs(cmd)
     decisions: list[Decision] = []
@@ -216,6 +242,9 @@ def decide(cmd: str, depth: int = 0) -> Decision | None:
     bare = strip_quotes(cmd)
     for part in SEPARATORS.split(bare):
         targets = redirect_targets(part)
+        prod = check_production(part)
+        if prod:
+            decisions.append(prod)
         for w in segments(part):
             head = w[0]
             d = None
@@ -295,6 +324,21 @@ CASES = [
     ("gh pr view 3", None),
     ("open -a Docker", "deny"),
     ("npx tsx --conditions=react-server scripts/seed.ts", None),
+    ("npm run test:db:up", None),
+    ("npm run test:db:down", None),
+    ("npm run test:int", None),
+    ("docker compose -f docker-compose.test.yml up -d --wait", None),
+    ("docker compose -f docker-compose.test.yml -f docker-compose.dev.yml up -d", "deny"),
+    ("docker stop nextcon-db-test", None),
+    ("docker stop nextcon-db-dev", "deny"),
+    ("docker compose -f docker-compose.prod.yml up -d app", "deny"),
+    ("docker compose -f docker-compose.prod.yml --env-file .env.production.example config", None),
+    ("docker compose -f docker-compose.prod.yml run --rm migrate", "deny"),
+    ("cat .env.production", "deny"),
+    ("cp .env.production.example /tmp/x", None),
+    ("NODE_ENV=production npm run db:migrate", "deny"),
+    ("NODE_ENV=production npx next build", None),
+    ("cat <<'EOF' > notes.md\ndocker compose -f docker-compose.prod.yml up -d\nEOF", None),
 ]
 
 

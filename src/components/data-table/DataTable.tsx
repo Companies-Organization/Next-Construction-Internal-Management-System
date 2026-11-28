@@ -257,7 +257,7 @@ export function DataTable<T extends MRT_RowData>({
     muiTableProps: { sx: { tableLayout: 'auto' } },
     muiTableHeadCellProps: {
       sx: (theme) => ({
-        bgcolor: '#EDF3F7',
+        bgcolor: 'tableHead',
         color: theme.palette.text.primary,
         fontWeight: 500,
         fontSize: '0.8125rem',

@@ -1005,11 +1005,11 @@ export async function recordSupplierPayment(
     const supplier = await lockSupplier(em, input.supplierId);
     const open = new Map((await unpaidBills(em, supplier.id)).map((b) => [b.id, b]));
     const errors: Record<string, string[]> = {};
-    const allocs = input.allocations.map((a, i) => {
+    const allocs = input.allocations.map((a) => {
       const bill = open.get(a.deliveryId);
-      if (!bill) errors[`allocations.${i}.amount`] = [S.errors.billNotOpen];
+      if (!bill) errors[`allocations.${a.row}.amount`] = [S.errors.billNotOpen];
       else if (cmpMoney(a.amount, bill.balance) > 0)
-        errors[`allocations.${i}.amount`] = [S.errors.moreThanBill(formatLkr(bill.balance))];
+        errors[`allocations.${a.row}.amount`] = [S.errors.moreThanBill(formatLkr(bill.balance))];
       return { ...a, deliveryNo: bill?.deliveryNo ?? '' };
     });
     if (Object.keys(errors).length) throw new AppError(FIX, errors);

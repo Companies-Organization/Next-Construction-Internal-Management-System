@@ -8,15 +8,30 @@ One developer works on it (the owner). It is not public: no SEO, no marketing pa
 
 1. **No git writes, ever.** Never commit, push, branch, stash, reset or open PRs. The owner
    does all git work on `main` by hand. Reading (`git status`, `git diff`, `git log`) is fine.
-2. **Never start or stop the app or the database.** The owner runs `npm run dev` and
-   `npm run db:up` themselves. Use the app they have running; if it is not up, ask.
-3. **Money is always size L** (payroll, wage payments, advances, client payments, supplier
+2. **Never start or stop the app or the dev database.** The owner runs `npm run dev` and
+   `npm run db:up` themselves. Use the app they have running; if it is not up, ask. The
+   **test** database is the exception: Claude may run `npm run test:db:up` / `test:db:down`.
+3. **Never touch production.** No running, migrating, seeding or reading `.env.production` or
+   `docker-compose.prod.yml` services. Prepare the steps (`release` skill); the owner runs them.
+4. **Money is always size L** (payroll, wage payments, advances, client payments, supplier
    payments). Full pipeline, tests first, feature review must say GO.
-4. **Ask before** `npm install` / adding packages, editing `.env`, reverting migrations,
+5. **Ask before** `npm install` / adding packages, editing `.env`, reverting migrations,
    `db:seed:demo -- --reset`, `keys:generate -- --force`, or any Docker prune or remove.
-5. Every UI string goes in `src/lib/strings/en.ts`. Formats: LKR, Asia/Colombo, DD/MM/YYYY.
+6. Every UI string goes in `src/lib/strings/en.ts`. Formats: LKR, Asia/Colombo, DD/MM/YYYY.
 
 `.claude/hooks/guard_bash.py` blocks most of these and says what to do instead.
+
+## Environments
+
+|               | Development                                            | Test                                                                | Production                                                            |
+| ------------- | ------------------------------------------------------ | ------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Settings      | `.env` (from `.env.example`)                           | `.env.test` (committed, no secrets)                                 | `.env.production` on the server only (from `.env.production.example`) |
+| Database      | `nextcon-db-dev`, port 5433 (`docker-compose.dev.yml`) | `nextcon-db-test`, port 5434, in memory (`docker-compose.test.yml`) | `nextcon-db-prod`, not published (`docker-compose.prod.yml`)          |
+| Who starts it | Owner                                                  | Claude or owner                                                     | Owner, by hand                                                        |
+| Used for      | Daily work, live tests                                 | `npm run test:int` (integration tests)                              | Real company data (not live yet)                                      |
+
+Scripts pick their env file from `NODE_ENV` (`scripts/_env.ts`); test mode reads only
+`.env.test`, and integration tests refuse any database but `localhost:5434/nextcon_test`.
 
 ## Stack
 
@@ -82,6 +97,7 @@ commit, and Claude adds an entry to `cicd/RELEASE-QUEUE.md`.
 | `workforce`         | Assignments, attendance                                                |
 | `payroll`           | Pay runs, wage payments, advances (money: always L)                    |
 | `suppliers`         | Suppliers, deliveries, supplier payments (money: always L)             |
+| `client-portal`     | Portal sign-ins, `/portal`, client payment requests (money: always L)  |
 
 New module: add a skill in `.claude/skills/<module>/` (SKILL.md, live-tests.md, "Open work")
 and a row in this table.

@@ -6,6 +6,7 @@ import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
 import SwapHorizOutlined from '@mui/icons-material/SwapHorizOutlined';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Tooltip from '@mui/material/Tooltip';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import Chip from '@mui/material/Chip';
@@ -48,7 +49,7 @@ import { MaintenanceDialog, MoveDialog, StatusDialog } from './MachineDialogs';
 const M = t.machines;
 type TabKey = 'overview' | 'movements' | 'maintenance' | 'status' | 'history';
 const TABLE_SX = {
-  '& th': { bgcolor: '#EDF3F7', fontWeight: 500, whiteSpace: 'nowrap' },
+  '& th': { bgcolor: 'tableHead', fontWeight: 500, whiteSpace: 'nowrap' },
   '& td, & th': { py: 1.25 },
 };
 
@@ -151,6 +152,13 @@ export function MachineDetailView({
               />
               <StatusChip label={M.statuses[m.status]} tone={MACHINE_STATUS_TONE[m.status]} />
               {m.serviceDue ? <StatusChip label={M.serviceDue} tone="warning" /> : null}
+              {m.waitingToReturn ? (
+                <Tooltip title={M.waitingToReturnHelp}>
+                  <span>
+                    <StatusChip label={M.waitingToReturn} tone="warning" />
+                  </span>
+                </Tooltip>
+              ) : null}
             </Box>
             <Typography color="text.secondary" sx={{ mt: 0.5 }}>
               {m.categoryName}
@@ -399,6 +407,7 @@ export function MachineDetailView({
                 <TableCell>{M.maintenance.type}</TableCell>
                 <TableCell>{M.maintenance.description}</TableCell>
                 <TableCell align="right">{M.maintenance.cost}</TableCell>
+                <TableCell>{M.maintenance.chargedTo}</TableCell>
                 <TableCell>{M.maintenance.meterReading}</TableCell>
                 <TableCell>{M.fields.nextService}</TableCell>
                 <TableCell />
@@ -420,6 +429,7 @@ export function MachineDetailView({
                 <TableCell align="right">
                   <MoneyText value={x.cost} />
                 </TableCell>
+                <TableCell>{x.chargedTo ?? '—'}</TableCell>
                 <TableCell sx={{ whiteSpace: 'nowrap' }}>
                   {x.meterReading ? `${x.meterReading} ${unit}` : '—'}
                 </TableCell>
@@ -451,7 +461,7 @@ export function MachineDetailView({
                 <TableCell align="right">
                   <MoneyText value={m.costs.maintenance} />
                 </TableCell>
-                <TableCell colSpan={3} />
+                <TableCell colSpan={4} />
               </TableRow>
             ) : null}
           </SimpleTable>

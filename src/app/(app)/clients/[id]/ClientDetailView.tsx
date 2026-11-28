@@ -27,7 +27,9 @@ import type { ClientDetail } from '@/server/services/client.service';
 import type { ClientSiteSummary } from '@/server/services/site.service';
 import { deleteClientAction } from '../actions';
 import { ClientAvatar, CLIENT_STATUS_TONE } from '../ClientsTable';
+import type { PortalUserRow } from '@/server/services/portal-user.service';
 import { ClientSites } from './ClientSites';
+import { PortalAccessCard } from './PortalAccessCard';
 
 const S = t.clients;
 
@@ -47,10 +49,12 @@ export function ClientDetailView({
   client: c,
   history,
   sites,
+  portalUsers,
 }: {
   client: ClientDetail;
   history: HistoryEntry[];
   sites: ClientSiteSummary;
+  portalUsers: PortalUserRow[];
 }) {
   const router = useRouter();
   const confirm = useConfirm();
@@ -238,6 +242,13 @@ export function ClientDetailView({
             </Typography>
           </DetailSection>
           <ClientSites clientId={c.id} summary={sites} />
+          <PortalAccessCard
+            clientId={c.id}
+            clientNo={c.clientNo}
+            clientName={c.displayName}
+            users={portalUsers}
+            canCreate={c.status === 'ACTIVE'}
+          />
         </Box>
       ) : (
         <DetailSection title={t.history.title}>

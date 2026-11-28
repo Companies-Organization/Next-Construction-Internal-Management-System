@@ -8,12 +8,14 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { FormPasswordField, FormTextField } from '@/components/form/fields';
+import { useHydrated } from '@/components/form/use-hydrated';
 import { t } from '@/lib/strings/en';
 import { loginSchema, type LoginInput } from '@/lib/validation/auth';
 import { loginAction } from '../actions';
 
 export function LoginForm({ next }: { next?: string }) {
   const router = useRouter();
+  const ready = useHydrated();
   const [error, setError] = useState<string | null>(null);
   const [redirecting, setRedirecting] = useState(false);
   const { control, handleSubmit, formState } = useForm<LoginInput>({
@@ -33,8 +35,10 @@ export function LoginForm({ next }: { next?: string }) {
     router.refresh();
   });
 
+  // POST and a disabled button: a press before the script loads must never put the
+  // password in the address.
   return (
-    <form onSubmit={onSubmit} noValidate>
+    <form method="post" onSubmit={onSubmit} noValidate>
       <Stack spacing={2.25}>
         {error ? <Alert severity="error">{error}</Alert> : null}
         <FormTextField
@@ -61,6 +65,7 @@ export function LoginForm({ next }: { next?: string }) {
           variant="contained"
           size="large"
           fullWidth
+          disabled={!ready}
           loading={formState.isSubmitting || redirecting}
         >
           {t.auth.signIn}

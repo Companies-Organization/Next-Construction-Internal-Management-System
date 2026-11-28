@@ -1,14 +1,14 @@
 'use client';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, formatDateValue } from '@/lib/format';
 import { t } from '@/lib/strings/en';
 import type { HistoryEntry } from '@/server/services/audit.service';
 
 function defaultShow(v: unknown): string {
   if (v === null || v === undefined || v === '') return '—';
   if (typeof v === 'boolean') return v ? t.common.yes : t.common.no;
-  return String(v);
+  return formatDateValue(String(v));
 }
 
 /**

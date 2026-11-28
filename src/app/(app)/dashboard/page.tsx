@@ -1,6 +1,7 @@
 import Card from '@mui/material/Card';
 import Typography from '@mui/material/Typography';
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { ROLE_LABELS } from '@/lib/auth/roles';
 import { t } from '@/lib/strings/en';
@@ -13,6 +14,8 @@ export const metadata: Metadata = { title: t.dashboard.title };
 
 export default async function DashboardPage() {
   const user = await requirePageRole();
+  // A site supervisor has no company figures: their home is My sites.
+  if (user.role === 'SITE_SUPERVISOR') redirect('/my-sites');
   const header = (
     <PageHeader title={t.dashboard.welcome(user.fullName)} subtitle={ROLE_LABELS[user.role]} />
   );

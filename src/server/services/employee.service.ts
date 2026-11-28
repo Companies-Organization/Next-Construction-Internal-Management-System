@@ -7,6 +7,7 @@ import {
   type Gender,
   type SkillLevel,
 } from '@/lib/employees';
+import { formatDate } from '@/lib/format';
 import { parseNic } from '@/lib/nic';
 import type { PhoneLabel } from '@/lib/phone';
 import type { EmployeeData } from '@/lib/validation/employee';
@@ -428,7 +429,7 @@ export async function updateEmployee(
       )) as [{ first: string | null }];
       if (first && input.joinDate > first) {
         throw new AppError('Please fix the highlighted fields.', {
-          joinDate: [`Cannot be after their first site assignment (${first}).`],
+          joinDate: [t.employees.errors.joinAfterAssignment(formatDate(first))],
         });
       }
       applyInput(e, input, types);
@@ -466,7 +467,8 @@ export async function employeeHasHistory(em: EntityManager, id: string): Promise
            + (SELECT count(*) FROM machine_movements WHERE "movedByEmployeeId" = $1)
            + (SELECT count(*) FROM site_assignments WHERE "employeeId" = $1)
            + (SELECT count(*) FROM pay_run_lines WHERE "employeeId" = $1)
-           + (SELECT count(*) FROM employee_advances WHERE "employeeId" = $1))::int AS n`,
+           + (SELECT count(*) FROM employee_advances WHERE "employeeId" = $1)
+           + (SELECT count(*) FROM users WHERE "employeeId" = $1 AND "deletedAt" IS NULL))::int AS n`,
     [id],
   )) as [{ n: number }];
   return n > 0;

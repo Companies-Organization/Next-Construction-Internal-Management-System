@@ -8,9 +8,11 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm, useWatch, type Resolver } from 'react-hook-form';
 import { useNotify } from '@/components/feedback/NotifyProvider';
+import { useSubmitBlocked } from '@/components/form/use-hydrated';
 import { applyActionErrors } from '@/components/form/apply-action-errors';
 import { FormSelectField, FormTextField } from '@/components/form/fields';
 import { FormRadioField } from '@/components/form/FormRadioField';
+import { LocationField } from '@/components/machines/LocationField';
 import { FormSection } from '@/components/form/FormSection';
 import {
   FormAutocompleteField,
@@ -18,7 +20,7 @@ import {
   FormMoneyField,
 } from '@/components/form/more-fields';
 import { MultiPhotoField } from '@/components/form/MultiPhotoField';
-import { LOCATION_TYPES, METER_UNITS } from '@/lib/machines';
+import { METER_UNITS } from '@/lib/machines';
 import { t } from '@/lib/strings/en';
 import {
   createMachineSchema,
@@ -82,7 +84,8 @@ export function MachineForm({
     mode: 'onTouched',
   });
   const { control, handleSubmit, formState, setError: setFieldError } = form;
-  const [meterUnit, locationType] = useWatch({ control, name: ['meterUnit', 'locationType'] });
+  const submitBlocked = useSubmitBlocked(formState, isEdit);
+  const [meterUnit, meterReading] = useWatch({ control, name: ['meterUnit', 'meterReading'] });
 
   const onSubmit = handleSubmit(async () => {
     setError(null);
@@ -108,7 +111,7 @@ export function MachineForm({
   });
 
   return (
-    <Box component="form" onSubmit={onSubmit} noValidate>
+    <Box component="form" method="post" onSubmit={onSubmit} noValidate>
       <Stack spacing={2.5}>
         {error ? <Alert severity="error">{error}</Alert> : null}
 
@@ -152,24 +155,13 @@ export function MachineForm({
 
         {!isEdit ? (
           <FormSection title={M.sections.start} subtitle={M.sections.startSub}>
-            <FormRadioField
+            <LocationField
               control={control}
-              name="locationType"
-              label={M.fields.location}
+              typeName="locationType"
+              siteName="siteId"
+              sites={options.sites}
               required
-              options={LOCATION_TYPES.map((v) => ({ value: v, label: M.locationTypes[v] }))}
             />
-            {locationType === 'SITE' ? (
-              <FormAutocompleteField
-                control={control}
-                name="siteId"
-                label={M.fields.site}
-                required
-                options={options.sites}
-              />
-            ) : (
-              <Box />
-            )}
             <FormSelectField
               control={control}
               name="status"
@@ -220,7 +212,8 @@ export function MachineForm({
             label={M.fields.meterUnit}
             options={METER_UNITS.map((v) => ({ value: v, label: M.meterUnits[v] }))}
           />
-          {meterUnit !== 'NONE' ? (
+          {/* A reading left under "No meter" is refused, so keep it visible to be cleared. */}
+          {meterUnit !== 'NONE' || meterReading ? (
             <FormTextField
               control={control}
               name="meterReading"
@@ -284,7 +277,7 @@ export function MachineForm({
             type="submit"
             variant="contained"
             loading={formState.isSubmitting}
-            disabled={isEdit && !formState.isDirty}
+            disabled={submitBlocked}
           >
             {isEdit ? t.common.save : M.add}
           </Button>

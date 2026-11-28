@@ -91,14 +91,30 @@ server's environment. `-- --force` replaces existing keys (everyone has to sign 
 
 **Audit log**: every data change, plus `LOGIN`, `LOGIN_FAILED`, `ACCOUNT_LOCKED`, `LOGOUT`, `LOGOUT_ALL`, `SESSION_REVOKED`, `TOKEN_REUSE_DETECTED`, `PASSWORD_CHANGE`, `PASSWORD_RESET`, `RATE_LIMITED`, `CSRF_REJECTED`, `ACCESS_DENIED`. Admins read it under **Administration → Security log**; everyone manages their devices under **My sessions**.
 
+## Environments
+
+|          | Development                  | Test                                        | Production                                                       |
+| -------- | ---------------------------- | ------------------------------------------- | ---------------------------------------------------------------- |
+| Settings | `.env` (copy `.env.example`) | `.env.test` (committed, no secrets)         | `.env.production` on the server (copy `.env.production.example`) |
+| Database | `npm run db:up` (port 5433)  | `npm run test:db:up` (port 5434, in memory) | `db` service in `docker-compose.prod.yml`                        |
+| Run      | `npm run dev`                | `npm run test:int`                          | see below                                                        |
+
+Scripts (`db:migrate`, `db:seed`, …) choose their env file from `NODE_ENV` (`scripts/_env.ts`).
+Test mode reads only `.env.test`, and integration tests refuse any database except the test one.
+
 ## Production
 
 ```bash
-docker build -t nextcon-app --build-arg DEPLOYMENT_ID=$(git rev-parse --short HEAD) .
-docker build -t nextcon-migrate --target migrate .
-docker run --rm --env-file .env.production nextcon-migrate      # apply migrations
-docker run -d -p 3000:3000 --env-file .env.production -v nextcon-storage:/app/storage nextcon-app
+cp .env.production.example .env.production      # first time: fill in every CHANGE_ME, chmod 600
+export DEPLOYMENT_ID=$(git rev-parse --short HEAD)
+docker compose -f docker-compose.prod.yml --profile tools build
+docker compose -f docker-compose.prod.yml up -d db
+docker compose -f docker-compose.prod.yml run --rm migrate     # every deploy
+docker compose -f docker-compose.prod.yml run --rm seed        # first time only: the first admin
+docker compose -f docker-compose.prod.yml up -d app            # listens on 127.0.0.1:3000
 ```
+
+Back up before each deploy: `docker compose -f docker-compose.prod.yml exec -T db pg_dump -U nextcon -Fc nextcon > backups/prod-$(date +%F).dump`.
 
 - The image runs the standalone server as a non-root user, with a `/api/health` health check and uploads in the `/app/storage` volume. Configuration comes from the environment at run time, so one image serves every environment.
 - Put one reverse proxy (Caddy/Nginx) in front for HTTPS; it must set `X-Forwarded-For`.

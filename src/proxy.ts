@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { ACCESS_COOKIE, CSRF_COOKIE, verifyAccessToken } from '@/server/auth/jwt';
+import { passwordPathFor } from '@/server/auth/redirect';
 import { buildCsp, newNonce } from '@/server/http/security-headers';
+import { expiredTokenAction } from '@/server/http/session-gate';
 
 /**
  * Runs before every request:
@@ -12,6 +14,10 @@ import { buildCsp, newNonce } from '@/server/http/security-headers';
  */
 const PUBLIC_PAGES = ['/login'];
 const dev = process.env.NODE_ENV !== 'production';
+
+/** The only pages a user who must change their password may open (staff and portal). */
+const isPasswordPage = (pathname: string): boolean =>
+  pathname.startsWith('/account/password') || pathname.startsWith('/portal/account/password');
 
 function randomToken(): string {
   const b = new Uint8Array(24);
@@ -33,13 +39,15 @@ export async function proxy(request: NextRequest) {
       process.env.JWT_PUBLIC_KEY ?? '',
     );
     if (!claims) {
-      // Try the refresh token first; that route sends the user to sign-in if it can't.
-      const url = new URL('/api/auth/session-refresh', request.url);
-      url.searchParams.set('next', `${pathname}${search}`);
-      return NextResponse.redirect(url);
-    }
-    if (claims.mcp && !pathname.startsWith('/account/password'))
-      return NextResponse.redirect(new URL('/account/password', request.url));
+      if (expiredTokenAction(request.method, request.nextUrl.searchParams) === 'refresh') {
+        // Try the refresh token first; that route sends the user to sign-in if it can't.
+        // The redirect is a 307, so a form submit arrives there as a POST with its data.
+        const url = new URL('/api/auth/session-refresh', request.url);
+        url.searchParams.set('next', `${pathname}${search}`);
+        return NextResponse.redirect(url);
+      }
+    } else if (claims.mcp && !isPasswordPage(pathname))
+      return NextResponse.redirect(new URL(passwordPathFor(claims.role), request.url));
   }
 
   const nonce = newNonce();

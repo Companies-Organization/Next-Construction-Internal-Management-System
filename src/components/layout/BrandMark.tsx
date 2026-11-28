@@ -29,7 +29,7 @@ export function BrandMark({ size = 36, showText = true }: { size?: number; showT
               lineHeight: 1,
             }}
           >
-            <Box component="span" sx={{ color: '#354449' }}>
+            <Box component="span" sx={{ color: 'brandInk' }}>
               NE
             </Box>
             <Box component="span" sx={{ color: 'primary.main' }}>

@@ -50,6 +50,10 @@ import type { MachineRow } from '@/server/services/machine.service';
 import type { AssignmentRow } from '@/server/services/workforce.service';
 import { SiteAttendance } from '@/components/attendance/SiteAttendance';
 import { SiteLabour } from '@/components/payroll/SiteLabour';
+import { PlanPanel } from '@/components/site-work/PlanPanel';
+import { ProgressPanel } from '@/components/site-work/ProgressPanel';
+import type { PlanTaskView } from '@/server/services/site-plan.service';
+import type { ProgressView } from '@/server/services/site-progress.service';
 import { SiteCostsCard } from '@/components/sites/SiteCostsCard';
 import type { SiteCostSummary } from '@/lib/site-costs';
 import { SiteMaterials } from '@/components/suppliers/SiteMaterials';
@@ -72,6 +76,8 @@ type TabKey =
   | 'labour'
   | 'materials'
   | 'plan'
+  | 'workPlan'
+  | 'progress'
   | 'payments'
   | 'extra'
   | 'history';
@@ -164,7 +170,7 @@ function PlanTable({ site }: { site: SiteDetail }) {
       <Table
         size="small"
         sx={{
-          '& th': { bgcolor: '#EDF3F7', fontWeight: 500, whiteSpace: 'nowrap' },
+          '& th': { bgcolor: 'tableHead', fontWeight: 500, whiteSpace: 'nowrap' },
           '& td, & th': { py: 1.25 },
         }}
       >
@@ -424,6 +430,9 @@ export function SiteDetailView({
   assignments,
   employees,
   costs,
+  planTasks,
+  progress,
+  today,
 }: {
   site: SiteDetail;
   history: HistoryEntry[];
@@ -431,6 +440,10 @@ export function SiteDetailView({
   assignments: AssignmentRow[];
   employees: AssignableEmployee[];
   costs: SiteCostSummary;
+  planTasks: PlanTaskView[];
+  progress: ProgressView[];
+  /** The Colombo date, from the server. */
+  today: string;
 }) {
   const router = useRouter();
   const confirm = useConfirm();
@@ -563,6 +576,8 @@ export function SiteDetailView({
           <Tab value="attendance" label={t.workforce.sheet.tab} />
           <Tab value="labour" label={t.payroll.site.tab} />
           <Tab value="materials" label={t.siteMaterials.tab} />
+          <Tab value="workPlan" label={`${S.tabs.workPlan} (${planTasks.length})`} />
+          <Tab value="progress" label={`${S.tabs.progress} (${progress.length})`} />
           <Tab value="plan" label={S.tabs.plan} />
           <Tab value="payments" label={S.tabs.payments} />
           <Tab value="extra" label={`${S.tabs.extra} (${site.variations.length})`} />
@@ -714,6 +729,21 @@ export function SiteDetailView({
         <SiteMaterials siteId={site.id} canRecord={site.status !== 'CANCELLED'} />
       ) : null}
 
+      {tab === 'workPlan' ? (
+        <PlanPanel
+          siteId={site.id}
+          siteStart={site.startDate}
+          siteEnd={site.expectedEndDate}
+          today={today}
+          tasks={planTasks}
+          canEdit
+        />
+      ) : null}
+
+      {tab === 'progress' ? (
+        <ProgressPanel siteId={site.id} today={today} records={progress} canDelete />
+      ) : null}
+
       {tab === 'plan' ? (
         <>
           <MoneySummary site={site} />
@@ -812,7 +842,10 @@ export function SiteDetailView({
             <TableContainer>
               <Table
                 size="small"
-                sx={{ '& th': { bgcolor: '#EDF3F7', fontWeight: 500 }, '& td, & th': { py: 1.25 } }}
+                sx={{
+                  '& th': { bgcolor: 'tableHead', fontWeight: 500 },
+                  '& td, & th': { py: 1.25 },
+                }}
               >
                 <TableHead>
                   <TableRow>

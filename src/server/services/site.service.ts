@@ -1,4 +1,5 @@
 import 'server-only';
+import { formatDate, formatDateValue } from '@/lib/format';
 import { formatLkr } from '@/lib/money';
 import type { DataSource, EntityManager } from 'typeorm';
 import { clientDisplayName } from '@/lib/clients';
@@ -37,7 +38,6 @@ import {
 } from '@/server/entities';
 import { diff, getEntityHistory, recordAudit, type HistoryEntry } from './audit.service';
 import { assertFilesExist } from './file.service';
-import { countMachinesAtSite } from './machine.service';
 import { siteCosts } from './site-costs.service';
 import { openAssignmentsAfter } from './workforce.service';
 import {
@@ -192,6 +192,17 @@ async function lockSite(em: EntityManager, siteId: string): Promise<Site> {
     .findOne({ where: { id: siteId }, relations: { stages: true } });
   if (!site) throw new AppError('Site not found.');
   return site;
+}
+
+/** What the client still owes on a site (contract + extra work − payments received). */
+export async function siteOutstanding(em: EntityManager, siteId: string): Promise<string | null> {
+  const rows = (await em.query(
+    `SELECT "contractValue"::text AS v FROM sites WHERE id = $1 AND "deletedAt" IS NULL`,
+    [siteId],
+  )) as { v: string }[];
+  if (!rows[0]) return null;
+  const received = (await paidBy(em, 'siteId', [siteId])).get(siteId) ?? '0';
+  return subMoney(sumMoney([rows[0].v, await variationsTotal(em, siteId)]), received);
 }
 
 function planText(
@@ -723,7 +734,30 @@ export async function updateSite(
       }
     }
 
-    // A finished site must not still hold machines.
+    // Plan tasks must stay inside the site dates, or they could no longer be edited.
+    const outside = (await em.query(
+      `SELECT title, "startDate"::text AS "startDate", "endDate"::text AS "endDate"
+         FROM site_plan_tasks
+        WHERE "siteId" = $1 AND "deletedAt" IS NULL
+          AND (("startDate" < $2::date) OR ("endDate" > $3::date))
+        ORDER BY "startDate", title LIMIT 1`,
+      [s.id, input.startDate, input.expectedEndDate],
+    )) as { title: string; startDate: string; endDate: string }[];
+    if (outside[0]) {
+      const task = outside[0];
+      const early = !!input.startDate && task.startDate < input.startDate;
+      throw new AppError(FIX, {
+        [early ? 'startDate' : 'expectedEndDate']: [
+          t.sitePlan.errors.siteDatesTask(
+            task.title,
+            formatDateValue(early ? task.startDate : task.endDate),
+          ),
+        ],
+      });
+    }
+
+    // A finished site must not still have workers assigned. Machines may stay on it: they show as
+    // "waiting to return" until they are moved out.
     if (
       (input.status === 'COMPLETED' || input.status === 'CANCELLED') &&
       input.status !== s.status
@@ -733,14 +767,6 @@ export async function updateSite(
       const openAssignments = await openAssignmentsAfter(em, { siteId: s.id }, until);
       if (openAssignments > 0)
         throw new AppError(FIX, { status: [t.workforce.errors.openOnSite(openAssignments)] });
-      const onSite = await countMachinesAtSite(em, s.id);
-      if (onSite > 0) {
-        throw new AppError(FIX, {
-          status: [
-            `${onSite} machine(s) are still on this site. Move them to the store or another site first.`,
-          ],
-        });
-      }
     }
 
     // Payments are tied to the client: once money is received, the client cannot change.
@@ -753,6 +779,12 @@ export async function updateSite(
         throw new AppError(FIX, {
           clientId: ['This site already has client payments, so its client cannot change.'],
         });
+      // Payment requests belong to the client who sent them (and their slips are theirs).
+      const [{ r }] = (await em.query(
+        `SELECT count(*)::int AS r FROM client_payment_requests WHERE "siteId" = $1`,
+        [s.id],
+      )) as [{ r: number }];
+      if (r > 0) throw new AppError(FIX, { clientId: [t.paymentRequests.errors.siteHasRequests] });
     }
 
     // A new contract value must still fit the payment plan and what has been received.
@@ -809,7 +841,7 @@ export async function updateSite(
   });
 }
 
-/** Sites with payments or extra work cannot be deleted — set them to Cancelled instead. */
+/** Sites with payments, extra work, a work plan or daily progress cannot be deleted — set them to Cancelled instead. */
 export async function deleteSite(ds: DataSource, id: string, actor: Actor): Promise<void> {
   await ds.transaction(async (em) => {
     const s = await lockSite(em, id);
@@ -818,12 +850,14 @@ export async function deleteSite(ds: DataSource, id: string, actor: Actor): Prom
             + (SELECT count(*) FROM site_variations WHERE "siteId" = $1 AND "deletedAt" IS NULL)
             + (SELECT count(*) FROM machine_movements WHERE "fromSiteId" = $1 OR "toSiteId" = $1)
             + (SELECT count(*) FROM site_assignments WHERE "siteId" = $1)
-            + (SELECT count(*) FROM deliveries WHERE "siteId" = $1) AS n`,
+            + (SELECT count(*) FROM deliveries WHERE "siteId" = $1)
+            + (SELECT count(*) FROM site_plan_tasks WHERE "siteId" = $1 AND "deletedAt" IS NULL)
+            + (SELECT count(*) FROM site_daily_progress WHERE "siteId" = $1 AND "deletedAt" IS NULL) AS n`,
       [id],
     )) as [{ n: string }];
     if (Number(n) > 0)
       throw new AppError(
-        'This site has payments, extra work, machine movements, worker assignments or deliveries recorded. Set its status to "Cancelled" instead of deleting.',
+        'This site has payments, extra work, machine movements, worker assignments, deliveries, work plan or daily progress recorded. Set its status to "Cancelled" instead of deleting.',
       );
     await em.getRepository(Site).softDelete(id);
     await recordAudit(em, actor, {
@@ -918,7 +952,7 @@ export async function addVariation(
       entityId: site.id,
       action: 'UPDATE',
       newValue: {
-        extraWorkAdded: `${input.description} — ${formatLkr(input.amount)} (${input.date})`,
+        extraWorkAdded: `${input.description} — ${formatLkr(input.amount)} (${formatDate(input.date)})`,
       },
     });
   });
@@ -951,7 +985,9 @@ export async function deleteVariation(ds: DataSource, id: string, actor: Actor):
       entityType: 'Site',
       entityId: v.siteId,
       action: 'UPDATE',
-      oldValue: { extraWorkRemoved: `${v.description} — ${formatLkr(v.amount)} (${v.date})` },
+      oldValue: {
+        extraWorkRemoved: `${v.description} — ${formatLkr(v.amount)} (${formatDate(v.date)})`,
+      },
     });
   });
 }
@@ -967,94 +1003,106 @@ export async function recordPayment(
     await assertFilesExist(ds, [
       { id: input.slipFileId, purpose: 'PAYMENT_SLIP', field: 'slipFileId' },
     ]);
-  return ds.transaction(async (em) => {
-    // Locking the site serialises payments for it, so two people cannot overpay at the same time.
-    const site = await lockSite(em, input.siteId);
-    const received = (await paidBy(em, 'siteId', [site.id])).get(site.id) ?? '0';
-    const totalDue = sumMoney([site.contractValue, await variationsTotal(em, site.id)]);
-    const outstanding = subMoney(totalDue, received);
-    if (cmpMoney(input.amount, outstanding) > 0) {
+  return ds.transaction((em) => recordPaymentTx(em, input, actor));
+}
+
+/** What a payment needs, without the form's `target` field. */
+export type PaymentTxInput = Omit<PaymentData, 'target'>;
+
+/**
+ * Records a client payment inside the caller's transaction, with every rule of `recordPayment`:
+ * locks the site, refuses more than is outstanding or left on the stage / extra work, takes the
+ * next RCPT number and writes the audit. The caller has checked that the slip file exists.
+ */
+export async function recordPaymentTx(
+  em: EntityManager,
+  input: PaymentTxInput,
+  actor: Actor,
+): Promise<{ id: string; receiptNo: string }> {
+  // Locking the site serialises payments for it, so two people cannot overpay at the same time.
+  const site = await lockSite(em, input.siteId);
+  const received = (await paidBy(em, 'siteId', [site.id])).get(site.id) ?? '0';
+  const totalDue = sumMoney([site.contractValue, await variationsTotal(em, site.id)]);
+  const outstanding = subMoney(totalDue, received);
+  if (cmpMoney(input.amount, outstanding) > 0) {
+    throw new AppError(FIX, {
+      amount: [
+        cmpMoney(outstanding, '0') <= 0
+          ? 'Nothing is outstanding on this site. Add the extra work first if the client is paying for more.'
+          : `This is more than the client owes. Outstanding: ${formatLkr(outstanding)}.`,
+      ],
+    });
+  }
+
+  let forLabel: string | null = null;
+  if (input.stageId) {
+    const stage = site.stages.find((s) => s.id === input.stageId);
+    if (!stage) throw new AppError(FIX, { target: ['Choose a stage of this site'] });
+    const left = subMoney(
+      stage.amount,
+      (await paidBy(em, 'stageId', [stage.id])).get(stage.id) ?? '0',
+    );
+    if (cmpMoney(input.amount, left) > 0)
       throw new AppError(FIX, {
-        amount: [
-          cmpMoney(outstanding, '0') <= 0
-            ? 'Nothing is outstanding on this site. Add the extra work first if the client is paying for more.'
-            : `This is more than the client owes. Outstanding: ${formatLkr(outstanding)}.`,
-        ],
+        amount: [`"${stage.name}" only has ${formatLkr(left)} left to pay.`],
       });
-    }
+    forLabel = stage.name;
+  }
+  if (input.variationId) {
+    const v = await em
+      .getRepository(SiteVariation)
+      .findOne({ where: { id: input.variationId, siteId: site.id } });
+    if (!v) throw new AppError(FIX, { target: ['Choose extra work from this site'] });
+    const left = subMoney(v.amount, (await paidBy(em, 'variationId', [v.id])).get(v.id) ?? '0');
+    if (cmpMoney(input.amount, left) > 0)
+      throw new AppError(FIX, {
+        amount: [`This extra work only has ${formatLkr(left)} left to pay.`],
+      });
+    forLabel = `Extra work: ${v.description}`;
+  }
 
-    let forLabel: string | null = null;
-    if (input.stageId) {
-      const stage = site.stages.find((s) => s.id === input.stageId);
-      if (!stage) throw new AppError(FIX, { target: ['Choose a stage of this site'] });
-      const left = subMoney(
-        stage.amount,
-        (await paidBy(em, 'stageId', [stage.id])).get(stage.id) ?? '0',
-      );
-      if (cmpMoney(input.amount, left) > 0)
-        throw new AppError(FIX, {
-          amount: [`"${stage.name}" only has ${formatLkr(left)} left to pay.`],
-        });
-      forLabel = stage.name;
-    }
-    if (input.variationId) {
-      const v = await em
-        .getRepository(SiteVariation)
-        .findOne({ where: { id: input.variationId, siteId: site.id } });
-      if (!v) throw new AppError(FIX, { target: ['Choose extra work from this site'] });
-      const left = subMoney(v.amount, (await paidBy(em, 'variationId', [v.id])).get(v.id) ?? '0');
-      if (cmpMoney(input.amount, left) > 0)
-        throw new AppError(FIX, {
-          amount: [`This extra work only has ${formatLkr(left)} left to pay.`],
-        });
-      forLabel = `Extra work: ${v.description}`;
-    }
-
-    const [{ n }] = (await em.query(`SELECT nextval('receipt_no_seq')::int AS n`)) as [
-      { n: number },
-    ];
-    const repo = em.getRepository(ClientPayment);
-    const p = repo.create({
-      receiptNo: formatReceiptNo(n),
-      siteId: site.id,
-      clientId: site.clientId,
-      stageId: input.stageId,
-      variationId: input.variationId,
-      paymentDate: input.paymentDate,
-      amount: input.amount,
-      method: input.method,
-      referenceNo: input.referenceNo,
-      chequeNo: input.chequeNo,
-      chequeBank: input.chequeBank,
-      chequeDate: input.chequeDate,
-      slipFileId: input.slipFileId,
-      notes: input.notes,
-      status: 'RECORDED',
-      createdBy: actor.id,
-      updatedBy: actor.id,
-    });
-    await repo.save(p);
-    const detail = {
-      receiptNo: p.receiptNo,
-      date: p.paymentDate,
-      amount: p.amount,
-      method: p.method,
-      for: forLabel,
-    };
-    await recordAudit(em, actor, {
-      entityType: 'ClientPayment',
-      entityId: p.id,
-      action: 'CREATE',
-      newValue: detail,
-    });
-    await recordAudit(em, actor, {
-      entityType: 'Site',
-      entityId: site.id,
-      action: 'UPDATE',
-      newValue: { paymentReceived: `${p.receiptNo} — ${formatLkr(p.amount)}` },
-    });
-    return { id: p.id, receiptNo: p.receiptNo };
+  const [{ n }] = (await em.query(`SELECT nextval('receipt_no_seq')::int AS n`)) as [{ n: number }];
+  const repo = em.getRepository(ClientPayment);
+  const p = repo.create({
+    receiptNo: formatReceiptNo(n),
+    siteId: site.id,
+    clientId: site.clientId,
+    stageId: input.stageId,
+    variationId: input.variationId,
+    paymentDate: input.paymentDate,
+    amount: input.amount,
+    method: input.method,
+    referenceNo: input.referenceNo,
+    chequeNo: input.chequeNo,
+    chequeBank: input.chequeBank,
+    chequeDate: input.chequeDate,
+    slipFileId: input.slipFileId,
+    notes: input.notes,
+    status: 'RECORDED',
+    createdBy: actor.id,
+    updatedBy: actor.id,
   });
+  await repo.save(p);
+  const detail = {
+    receiptNo: p.receiptNo,
+    date: p.paymentDate,
+    amount: p.amount,
+    method: p.method,
+    for: forLabel,
+  };
+  await recordAudit(em, actor, {
+    entityType: 'ClientPayment',
+    entityId: p.id,
+    action: 'CREATE',
+    newValue: detail,
+  });
+  await recordAudit(em, actor, {
+    entityType: 'Site',
+    entityId: site.id,
+    action: 'UPDATE',
+    newValue: { paymentReceived: `${p.receiptNo} — ${formatLkr(p.amount)}` },
+  });
+  return { id: p.id, receiptNo: p.receiptNo };
 }
 
 export async function voidPayment(

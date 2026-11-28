@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm, useWatch, type Resolver } from 'react-hook-form';
 import { useNotify } from '@/components/feedback/NotifyProvider';
+import { useSubmitBlocked } from '@/components/form/use-hydrated';
 import { applyActionErrors } from '@/components/form/apply-action-errors';
 import { FormSelectField, FormTextField } from '@/components/form/fields';
 import { FormSection } from '@/components/form/FormSection';
@@ -100,10 +101,13 @@ export function SiteForm({
   site,
   options,
   presetClientId,
+  machinesOnSite = 0,
 }: {
   site: SiteDetail | null;
   options: SiteFormOptions;
   presetClientId?: string;
+  /** Machines on the site now (edit only): warned about when finishing it. */
+  machinesOnSite?: number;
 }) {
   const router = useRouter();
   const notify = useNotify();
@@ -119,6 +123,7 @@ export function SiteForm({
     mode: 'onTouched',
   });
   const { control, handleSubmit, setValue, formState, setError: setFieldError } = form;
+  const submitBlocked = useSubmitBlocked(formState, isEdit);
   const [province, contractTypeId, mapUrl, status, startDate] = useWatch({
     control,
     name: ['province', 'contractTypeId', 'mapUrl', 'status', 'startDate'],
@@ -159,7 +164,7 @@ export function SiteForm({
   }
 
   return (
-    <Box component="form" onSubmit={onSubmit} noValidate>
+    <Box component="form" method="post" onSubmit={onSubmit} noValidate>
       <Stack spacing={2.5}>
         {error ? <Alert severity="error">{error}</Alert> : null}
 
@@ -188,6 +193,13 @@ export function SiteForm({
             required
             options={SITE_STATUSES.map((v) => ({ value: v, label: S.statuses[v] }))}
           />
+          {machinesOnSite > 0 &&
+          (status === 'COMPLETED' || status === 'CANCELLED') &&
+          status !== site?.status ? (
+            <Alert severity="warning" sx={{ gridColumn: '1 / -1' }}>
+              {S.machinesStayHint(machinesOnSite)}
+            </Alert>
+          ) : null}
           <FormAutocompleteField
             control={control}
             name="workTypeId"
@@ -368,7 +380,7 @@ export function SiteForm({
             type="submit"
             variant="contained"
             loading={formState.isSubmitting}
-            disabled={isEdit && !formState.isDirty}
+            disabled={submitBlocked}
           >
             {isEdit ? t.common.save : S.add}
           </Button>

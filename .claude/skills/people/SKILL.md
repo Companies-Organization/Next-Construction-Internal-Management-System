@@ -48,13 +48,22 @@ Rules:
 
 - Roles `ADMIN`, `MANAGER`, `ACCOUNTANT`, `SITE_SUPERVISOR`; only ADMIN has access today.
 - There must always be **at least one active Admin**. You can't change your own role or
-  disable your own account.
+  disable your own account. Any change that could remove an Admin calls `lockActiveAdmins`
+  first in its transaction, so two changes at once cannot both pass (2026-11-27).
 - New users and admin password resets get `mustChangePassword`; they are sent to
   `/account/password` until they change it.
 - Changing the role, disabling, or a password change bumps `tokenVersion`, which signs the user
   out everywhere.
 - Password at least 10 characters (`PASSWORD_MIN` in `src/lib/validation/common.ts`), argon2.
-- Users are separate from employees (no link). **To confirm** whether they should link later.
+- **User to employee link (2026-11-28)**: `users.employeeId` (nullable, FK employees, unique among
+  live users, DB check `employeeId IS NULL OR role = 'SITE_SUPERVISOR'`). Only a Site Supervisor
+  can be linked, to an active employee with no other account; set on the user form (the picker
+  shows only when the role is Site Supervisor). It is what makes a supervisor "the supervisor" of
+  the sites where `sites.supervisorId` is that employee (see `client-portal`). Changing the role
+  away from Site Supervisor needs the link cleared. An employee with an account counts as history
+  (cannot be deleted); marking them Left ends the supervisor's access to My sites.
+- A Site Supervisor can use only My sites, plan and progress of their sites, and the account pages.
+  Other roles (MANAGER, ACCOUNTANT) still reach no module.
 
 ## Open work
 

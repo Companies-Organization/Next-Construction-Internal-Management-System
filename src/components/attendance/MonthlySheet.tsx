@@ -154,7 +154,7 @@ export function MonthlySheet({
             size="small"
             sx={{
               '& th, & td': { px: 0.75, py: 0.75, textAlign: 'center', whiteSpace: 'nowrap' },
-              '& th': { bgcolor: '#EDF3F7', fontWeight: 500 },
+              '& th': { bgcolor: 'tableHead', fontWeight: 500 },
             }}
           >
             <TableHead>

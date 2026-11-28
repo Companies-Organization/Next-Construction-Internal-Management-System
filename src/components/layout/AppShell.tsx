@@ -1,15 +1,19 @@
 'use client';
 import { SessionKeeper } from '@/components/auth/SessionKeeper';
+import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
 import BadgeOutlined from '@mui/icons-material/BadgeOutlined';
 import EventAvailableOutlined from '@mui/icons-material/EventAvailableOutlined';
 import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
 import PaymentsOutlined from '@mui/icons-material/PaymentsOutlined';
+import RequestQuoteOutlined from '@mui/icons-material/RequestQuoteOutlined';
 import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
 import CategoryOutlined from '@mui/icons-material/CategoryOutlined';
 import HandshakeOutlined from '@mui/icons-material/HandshakeOutlined';
 import HomeWorkOutlined from '@mui/icons-material/HomeWorkOutlined';
 import PrecisionManufacturingOutlined from '@mui/icons-material/PrecisionManufacturingOutlined';
 import DashboardOutlined from '@mui/icons-material/DashboardOutlined';
+import DarkModeOutlined from '@mui/icons-material/DarkModeOutlined';
+import LightModeOutlined from '@mui/icons-material/LightModeOutlined';
 import KeyboardArrowDown from '@mui/icons-material/KeyboardArrowDown';
 import DevicesOutlined from '@mui/icons-material/DevicesOutlined';
 import KeyOutlined from '@mui/icons-material/KeyOutlined';
@@ -41,8 +45,9 @@ import { useTheme } from '@mui/material/styles';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
+import { useThemeMode } from '@/components/ThemeModeProvider';
 import { ROLE_LABELS, type Role } from '@/lib/auth/roles';
-import { breadcrumbFor, navForRole, type NavIcon } from '@/lib/nav';
+import { breadcrumbFor, navForRole, type NavIcon, type NavSection } from '@/lib/nav';
 import { t } from '@/lib/strings/en';
 import { SIDEBAR_COOKIE } from '@/lib/ui-prefs';
 import {
@@ -64,15 +69,44 @@ const ICONS: Record<NavIcon, ReactNode> = {
   payroll: <PaymentsOutlined fontSize="small" />,
   suppliers: <StorefrontOutlined fontSize="small" />,
   deliveries: <LocalShippingOutlined fontSize="small" />,
+  requests: <RequestQuoteOutlined fontSize="small" />,
   security: <ShieldOutlined fontSize="small" />,
   types: <CategoryOutlined fontSize="small" />,
+  mySites: <AssignmentOutlined fontSize="small" />,
 };
+
+export interface AccountLink {
+  href: string;
+  label: string;
+  icon: 'password' | 'sessions';
+}
+
+export interface Crumb {
+  label: string;
+  href?: string;
+}
+
+const ACCOUNT_ICONS: Record<AccountLink['icon'], ReactNode> = {
+  password: <KeyOutlined fontSize="small" />,
+  sessions: <DevicesOutlined fontSize="small" />,
+};
+
+const STAFF_ACCOUNT_LINKS: AccountLink[] = [
+  { href: '/account/password', label: t.account.changePassword, icon: 'password' },
+  { href: '/account/sessions', label: t.account.sessions, icon: 'sessions' },
+];
 
 interface AppShellProps {
   user: { fullName: string; username: string; role: Role; mustChangePassword: boolean };
   initialCollapsed: boolean;
   logoutAction: () => Promise<void>;
   children: ReactNode;
+  /** The client portal passes its own menu, breadcrumbs and account links; staff get theirs. */
+  sections?: NavSection[];
+  crumbsFor?: (pathname: string) => Crumb[];
+  accountLinks?: AccountLink[];
+  /** Shown under the name (default: the role). */
+  userCaption?: string;
 }
 
 export function initials(name: string): string {
@@ -84,8 +118,18 @@ export function initials(name: string): string {
     .join('');
 }
 
-export function AppShell({ user, initialCollapsed, logoutAction, children }: AppShellProps) {
+export function AppShell({
+  user,
+  initialCollapsed,
+  logoutAction,
+  children,
+  sections: ownSections,
+  crumbsFor,
+  accountLinks = STAFF_ACCOUNT_LINKS,
+  userCaption = ROLE_LABELS[user.role],
+}: AppShellProps) {
   const theme = useTheme();
+  const { mode, setMode } = useThemeMode();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
@@ -99,8 +143,8 @@ export function AppShell({ user, initialCollapsed, logoutAction, children }: App
 
   const width = collapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_WIDTH;
   // While a password change is pending, nothing else is reachable.
-  const sections = user.mustChangePassword ? [] : navForRole(user.role);
-  const crumbs = breadcrumbFor(pathname);
+  const sections = user.mustChangePassword ? [] : (ownSections ?? navForRole(user.role));
+  const crumbs = crumbsFor ? crumbsFor(pathname) : breadcrumbFor(pathname);
 
   const drawerContent = (mini: boolean, desktop: boolean) => (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -155,7 +199,8 @@ export function AppShell({ user, initialCollapsed, logoutAction, children }: App
             ) : null}
             <List disablePadding sx={{ display: 'grid', gap: 0.25 }}>
               {section.items.map((item) => {
-                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                const active =
+                  pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`));
                 const button = (
                   <ListItemButton
                     component={Link}
@@ -283,6 +328,15 @@ export function AppShell({ user, initialCollapsed, logoutAction, children }: App
             )}
           </Breadcrumbs>
           <Box sx={{ flex: 1 }} />
+          <Tooltip title={mode === 'dark' ? t.nav.lightTheme : t.nav.darkTheme}>
+            <IconButton
+              onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}
+              aria-label={mode === 'dark' ? t.nav.lightTheme : t.nav.darkTheme}
+              sx={{ color: 'text.secondary' }}
+            >
+              {mode === 'dark' ? <LightModeOutlined /> : <DarkModeOutlined />}
+            </IconButton>
+          </Tooltip>
           <ButtonBase
             onClick={(e) => setMenuAnchor(e.currentTarget)}
             aria-label={t.nav.accountMenu}
@@ -306,7 +360,7 @@ export function AppShell({ user, initialCollapsed, logoutAction, children }: App
                 {user.fullName}
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                {ROLE_LABELS[user.role]}
+                {userCaption}
               </Typography>
             </Box>
             <KeyboardArrowDown
@@ -327,22 +381,21 @@ export function AppShell({ user, initialCollapsed, logoutAction, children }: App
                 {user.fullName}
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                @{user.username} · {ROLE_LABELS[user.role]}
+                @{user.username} · {userCaption}
               </Typography>
             </Box>
             <Divider sx={{ my: 0.5 }} />
-            <MenuItem component={Link} href="/account/password" onClick={() => setMenuAnchor(null)}>
-              <ListItemIcon>
-                <KeyOutlined fontSize="small" />
-              </ListItemIcon>
-              {t.account.changePassword}
-            </MenuItem>
-            <MenuItem component={Link} href="/account/sessions" onClick={() => setMenuAnchor(null)}>
-              <ListItemIcon>
-                <DevicesOutlined fontSize="small" />
-              </ListItemIcon>
-              {t.account.sessions}
-            </MenuItem>
+            {accountLinks.map((a) => (
+              <MenuItem
+                key={a.href}
+                component={Link}
+                href={a.href}
+                onClick={() => setMenuAnchor(null)}
+              >
+                <ListItemIcon>{ACCOUNT_ICONS[a.icon]}</ListItemIcon>
+                {a.label}
+              </MenuItem>
+            ))}
             <MenuItem onClick={() => void logoutAction()} sx={{ color: 'error.main' }}>
               <ListItemIcon sx={{ color: 'inherit' }}>
                 <LogoutOutlined fontSize="small" />

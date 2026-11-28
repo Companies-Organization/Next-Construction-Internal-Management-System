@@ -128,8 +128,9 @@ export function MultiPhotoField<T extends FieldValues>({
                       position: 'absolute',
                       top: 4,
                       right: 4,
-                      bgcolor: 'rgba(255,255,255,0.9)',
-                      '&:hover': { bgcolor: '#fff' },
+                      bgcolor: 'background.paper',
+                      opacity: 0.92,
+                      '&:hover': { bgcolor: 'background.paper', opacity: 1 },
                     }}
                   >
                     <Close sx={{ fontSize: 16 }} />

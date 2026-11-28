@@ -1,7 +1,7 @@
 import 'server-only';
 import type { DataSource, EntityManager } from 'typeorm';
 import { type z } from 'zod';
-import type { Role } from '@/lib/auth/roles';
+import type { Role, StaffRole } from '@/lib/auth/roles';
 import type { ListResult } from '@/lib/validation/list-query';
 import { listQuerySchema, type ListQuery } from '@/lib/validation/list-query';
 import type {
@@ -9,7 +9,9 @@ import type {
   resetPasswordSchema,
   updateUserSchema,
 } from '@/lib/validation/user';
+import { t } from '@/lib/strings/en';
 import { AppError } from '@/server/auth/errors';
+import { isUniqueViolation } from './db-errors';
 import { hashPassword, verifyPassword } from '@/server/auth/password';
 import { User } from '@/server/entities';
 import { diff, recordAudit } from './audit.service';
@@ -24,7 +26,10 @@ export interface UserRow {
   email: string | null;
   fullName: string;
   phone: string | null;
-  role: Role;
+  /** Staff only: portal users are not listed here. */
+  role: StaffRole;
+  /** Site supervisors: the employee this account is. */
+  employeeId: string | null;
   isActive: boolean;
   mustChangePassword: boolean;
   locked: boolean;
@@ -39,7 +44,8 @@ export function toUserRow(u: User, now: Date = new Date()): UserRow {
     email: u.email,
     fullName: u.fullName,
     phone: u.phone,
-    role: u.role,
+    role: u.role as StaffRole,
+    employeeId: u.employeeId,
     isActive: u.isActive,
     mustChangePassword: u.mustChangePassword,
     locked: !!u.lockedUntil && u.lockedUntil > now,
@@ -60,7 +66,12 @@ const SORTABLE: Record<string, string> = {
 
 export async function listUsers(ds: DataSource, raw: ListQuery): Promise<ListResult<UserRow>> {
   const q = listQuerySchema.parse(raw);
-  const qb = ds.getRepository(User).createQueryBuilder('u').where('u.deletedAt IS NULL');
+  // Portal users (clients) are managed on the client's page, not here.
+  const qb = ds
+    .getRepository(User)
+    .createQueryBuilder('u')
+    .where('u.deletedAt IS NULL')
+    .andWhere("u.role <> 'CLIENT'");
 
   if (q.globalFilter) {
     qb.andWhere(
@@ -89,7 +100,7 @@ export async function listUsers(ds: DataSource, raw: ListQuery): Promise<ListRes
   return { rows: users.map((u) => toUserRow(u, now)), total };
 }
 
-async function assertUnique(
+export async function assertUnique(
   em: EntityManager,
   username: string,
   email: string | null,
@@ -113,7 +124,18 @@ async function assertUnique(
     throw new AppError('Please fix the highlighted fields.', fieldErrors);
 }
 
-/** Stops the system from ending up with no active admin. */
+/**
+ * Locks every active admin, always in id order, before a change that could remove one. A second
+ * change waits here, so its count below sees what the first one did.
+ */
+async function lockActiveAdmins(em: EntityManager): Promise<void> {
+  await em.query(
+    `SELECT id FROM users WHERE "deletedAt" IS NULL AND "isActive" AND role = 'ADMIN'
+      ORDER BY id FOR UPDATE`,
+  );
+}
+
+/** Stops the system from ending up with no active admin. Needs `lockActiveAdmins` first. */
 async function assertAnotherActiveAdmin(em: EntityManager, excludingId: string): Promise<void> {
   const count = await em
     .getRepository(User)
@@ -126,7 +148,7 @@ async function assertAnotherActiveAdmin(em: EntityManager, excludingId: string):
   if (count === 0) throw new AppError('There must always be at least one active Admin.');
 }
 
-async function loadForUpdate(em: EntityManager, id: string): Promise<User> {
+export async function loadForUpdate(em: EntityManager, id: string): Promise<User> {
   const user = await em
     .getRepository(User)
     .createQueryBuilder('u')
@@ -137,42 +159,109 @@ async function loadForUpdate(em: EntityManager, id: string): Promise<User> {
   return user;
 }
 
+const EMPLOYEE_TAKEN = () =>
+  new AppError(t.common.fixFields, { employeeId: [t.users.employeeErrors.taken] });
+
+/** A race between two accounts for one employee ends on the unique index: same message. */
+async function linkRace<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (err) {
+    if (isUniqueViolation(err, 'UQ_users_employee')) throw EMPLOYEE_TAKEN();
+    throw err;
+  }
+}
+
+/** The employee must exist, be active, and have no other account. No link (null) is fine. */
+async function assertEmployeeLinkable(
+  em: EntityManager,
+  employeeId: string | null,
+  exceptUserId: string | null,
+): Promise<void> {
+  if (!employeeId) return;
+  const found = (await em.query(
+    `SELECT 1 FROM employees WHERE id = $1 AND status = 'ACTIVE' AND "deletedAt" IS NULL FOR SHARE`,
+    [employeeId],
+  )) as unknown[];
+  if (!found.length)
+    throw new AppError(t.common.fixFields, { employeeId: [t.users.employeeErrors.notActive] });
+  const taken = (await em.query(
+    `SELECT 1 FROM users WHERE "employeeId" = $1 AND "deletedAt" IS NULL AND ($2::uuid IS NULL OR id <> $2)`,
+    [employeeId, exceptUserId],
+  )) as unknown[];
+  if (taken.length) throw EMPLOYEE_TAKEN();
+}
+
+export interface EmployeeOption {
+  value: string;
+  label: string;
+}
+
+/**
+ * Employees a supervisor account may be linked to: active ones with no account yet, plus the one
+ * this user already has.
+ */
+export async function linkableEmployees(
+  ds: DataSource,
+  currentUserId: string | null,
+): Promise<EmployeeOption[]> {
+  const rows = (await ds.query(
+    `SELECT e.id, e."employeeNo", e."firstName", e."lastName" FROM employees e
+      WHERE e."deletedAt" IS NULL
+        AND (e.status = 'ACTIVE' OR e.id = (SELECT "employeeId" FROM users WHERE id = $1))
+        AND NOT EXISTS (SELECT 1 FROM users u
+                         WHERE u."employeeId" = e.id AND u."deletedAt" IS NULL
+                           AND ($1::uuid IS NULL OR u.id <> $1))
+      ORDER BY e."firstName", e."lastName"`,
+    [currentUserId],
+  )) as { id: string; employeeNo: string; firstName: string; lastName: string }[];
+  return rows.map((e) => ({
+    value: e.id,
+    label: `${e.firstName} ${e.lastName} (${e.employeeNo})`,
+  }));
+}
+
 export async function createUser(
   ds: DataSource,
   input: z.output<typeof createUserSchema>,
   actor: Actor,
 ): Promise<UserRow> {
   const passwordHash = await hashPassword(input.password);
-  return ds.transaction(async (em) => {
-    await assertUnique(em, input.username, input.email);
-    const repo = em.getRepository(User);
-    const user = repo.create({
-      username: input.username,
-      email: input.email,
-      fullName: input.fullName,
-      phone: input.phone,
-      role: input.role,
-      passwordHash,
-      isActive: true,
-      mustChangePassword: true,
-      createdBy: actor.id,
-      updatedBy: actor.id,
-    });
-    await repo.save(user);
-    await recordAudit(em, actor, {
-      entityType: 'User',
-      entityId: user.id,
-      action: 'CREATE',
-      newValue: {
-        username: user.username,
-        email: user.email,
-        fullName: user.fullName,
-        phone: user.phone,
-        role: user.role,
-      },
-    });
-    return toUserRow(user);
-  });
+  return linkRace(() =>
+    ds.transaction(async (em) => {
+      await assertUnique(em, input.username, input.email);
+      await assertEmployeeLinkable(em, input.employeeId, null);
+      const repo = em.getRepository(User);
+      const user = repo.create({
+        username: input.username,
+        email: input.email,
+        fullName: input.fullName,
+        phone: input.phone,
+        role: input.role,
+        employeeId: input.employeeId,
+        passwordHash,
+        isActive: true,
+        mustChangePassword: true,
+        createdBy: actor.id,
+        updatedBy: actor.id,
+      });
+      await repo.save(user);
+      await recordAudit(em, actor, {
+        entityType: 'User',
+        entityId: user.id,
+        action: 'CREATE',
+        newValue: {
+          username: user.username,
+          email: user.email,
+          fullName: user.fullName,
+          phone: user.phone,
+          role: user.role,
+          employeeId: user.employeeId,
+        },
+      });
+      return toUserRow(user);
+    }),
+  );
 }
 
 export async function updateUser(
@@ -180,34 +269,46 @@ export async function updateUser(
   input: z.output<typeof updateUserSchema>,
   actor: Actor,
 ): Promise<UserRow> {
-  return ds.transaction(async (em) => {
-    const user = await loadForUpdate(em, input.id);
-    await assertUnique(em, input.username, input.email, user.id);
+  return linkRace(() =>
+    ds.transaction(async (em) => {
+      await lockActiveAdmins(em);
+      const user = await loadForUpdate(em, input.id);
+      if (user.role === 'CLIENT') throw new AppError(t.portalAccess.manageOnClientPage);
+      await assertUnique(em, input.username, input.email, user.id);
+      if (input.employeeId !== user.employeeId)
+        await assertEmployeeLinkable(em, input.employeeId, user.id);
 
-    const roleChanged = user.role !== input.role;
-    if (roleChanged && user.role === 'ADMIN') {
-      if (user.id === actor.id) throw new AppError('You cannot change your own role.');
-      await assertAnotherActiveAdmin(em, user.id);
-    }
+      const roleChanged = user.role !== input.role;
+      if (roleChanged && user.role === 'ADMIN') {
+        if (user.id === actor.id) throw new AppError('You cannot change your own role.');
+        await assertAnotherActiveAdmin(em, user.id);
+      }
 
-    const changes: Partial<User> = {
-      username: input.username,
-      email: input.email,
-      fullName: input.fullName,
-      phone: input.phone,
-      role: input.role,
-    };
-    const d = diff(user, changes);
-    if (!d) return toUserRow(user);
+      const changes: Partial<User> = {
+        username: input.username,
+        email: input.email,
+        fullName: input.fullName,
+        phone: input.phone,
+        role: input.role,
+        employeeId: input.employeeId,
+      };
+      const d = diff(user, changes);
+      if (!d) return toUserRow(user);
 
-    Object.assign(user, changes, { updatedBy: actor.id });
-    // A role change signs the user out so their next session gets the new permissions.
-    if (roleChanged) user.tokenVersion += 1;
-    await em.getRepository(User).save(user);
-    if (roleChanged) await revokeAllForUser(em, user.id, 'ROLE_CHANGED');
-    await recordAudit(em, actor, { entityType: 'User', entityId: user.id, action: 'UPDATE', ...d });
-    return toUserRow(user);
-  });
+      Object.assign(user, changes, { updatedBy: actor.id });
+      // A role change signs the user out so their next session gets the new permissions.
+      if (roleChanged) user.tokenVersion += 1;
+      await em.getRepository(User).save(user);
+      if (roleChanged) await revokeAllForUser(em, user.id, 'ROLE_CHANGED');
+      await recordAudit(em, actor, {
+        entityType: 'User',
+        entityId: user.id,
+        action: 'UPDATE',
+        ...d,
+      });
+      return toUserRow(user);
+    }),
+  );
 }
 
 export async function setUserActive(
@@ -217,6 +318,7 @@ export async function setUserActive(
   actor: Actor,
 ): Promise<UserRow> {
   return ds.transaction(async (em) => {
+    await lockActiveAdmins(em);
     const user = await loadForUpdate(em, id);
     if (user.isActive === isActive) return toUserRow(user);
     if (!isActive) {

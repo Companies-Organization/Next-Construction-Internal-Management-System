@@ -120,7 +120,7 @@ export function EmployeeAttendance({ employeeId }: { employeeId: string }) {
               <Table
                 size="small"
                 sx={{
-                  '& th': { bgcolor: '#EDF3F7', fontWeight: 500 },
+                  '& th': { bgcolor: 'tableHead', fontWeight: 500 },
                   '& td, & th': { py: 1.1, whiteSpace: 'nowrap' },
                 }}
               >

@@ -124,6 +124,8 @@ export const maintenanceSchema = z
     nextServiceDate: optionalDate,
     nextServiceMeter: optionalMeter,
     billFileId: uuidOrNull,
+    /** The site that pays for this work; empty: no site (e.g. done in the store). */
+    siteId: uuidOrNull,
     /** After a repair: the machine works again. */
     markWorking: z.boolean().default(false),
   })

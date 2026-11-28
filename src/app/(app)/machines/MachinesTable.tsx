@@ -90,6 +90,11 @@ export function MachinesTable({
       },
       { id: 'serviceDue', label: M.serviceDue, options: [{ value: 'true', label: M.serviceDue }] },
       {
+        id: 'waitingToReturn',
+        label: M.waitingToReturn,
+        options: [{ value: 'true', label: M.waitingToReturn }],
+      },
+      {
         id: 'meterUnit',
         label: M.fields.meterUnit,
         options: METER_UNITS.map((v) => ({ value: v, label: M.meterUnits[v] })),
@@ -133,6 +138,7 @@ export function MachinesTable({
                 ? M.lastSeenAt(locationText(m))
                 : locationText(m)}
             </Typography>
+            {m.waitingToReturn ? <StatusChip label={M.waitingToReturn} tone="warning" /> : null}
           </Box>
         ),
       },

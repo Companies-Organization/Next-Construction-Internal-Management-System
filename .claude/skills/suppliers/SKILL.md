@@ -12,7 +12,7 @@ Decisions 2026-11-25; rules verified in code 2026-11-26.
 | What                | Where                                                                                                                                                        |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Maths and constants | `src/lib/suppliers.ts` (+ test): `lineAmount`, `billPayStatus`, `allocateOldestFirst`, `MATERIAL_UNITS`                                                      |
-| Schema              | `src/lib/validation/supplier.ts` (**no test yet**)                                                                                                           |
+| Schema              | `src/lib/validation/supplier.ts` (+ test: payment rows only)                                                                                                 |
 | Service             | `src/server/services/supplier.service.ts`                                                                                                                    |
 | Screens             | `src/app/(app)/suppliers/`, `src/app/(app)/deliveries/`, `/admin/materials`, `/admin/supplier-types`                                                         |
 | UI                  | `src/components/suppliers/` (`DeliveryDialog`, `SupplierPaymentDialog`, `DeliveriesTable`, `DriverDialog`, `SiteMaterials`)                                  |
@@ -42,6 +42,8 @@ Decisions 2026-11-25; rules verified in code 2026-11-26.
   split. Each allocation ≤ that bill's balance; overpaying is blocked.
 - Bill status `UNPAID`, `PARTLY_PAID`, `PAID` (`billPayStatus`).
 - Void returns the amounts to the bills.
+- The schema drops blank and zero rows but keeps each kept row's on-screen position (`row`);
+  a bill's error must use it, not the position in the shortened list (2026-11-27).
 
 ## Costs
 
@@ -56,4 +58,4 @@ out for the site (see `clients-sites`). Owed to suppliers = recorded bills − r
 
 ## Open work
 
-- Tests for `src/lib/validation/supplier.ts`.
+- Tests for the supplier, driver and delivery schemas in `src/lib/validation/supplier.ts`.

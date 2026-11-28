@@ -1,4 +1,5 @@
 'use server';
+import { z } from 'zod';
 import type { ActionResult } from '@/lib/action-result';
 import { listQuerySchema, type ListResult } from '@/lib/validation/list-query';
 import {
@@ -55,5 +56,15 @@ export async function setUserActiveAction(raw: unknown): Promise<ActionResult<us
   return runAction(setUserActiveSchema, raw, async (input) => {
     const actor = await adminActor();
     return users.setUserActive(await getDataSource(), input.id, input.isActive, actor);
+  });
+}
+
+/** Employees a Site Supervisor account may be linked to (the user's own one is included). */
+export async function linkableEmployeesAction(
+  raw: unknown,
+): Promise<ActionResult<users.EmployeeOption[]>> {
+  return runAction(z.object({ userId: z.uuid().nullable() }), raw, async ({ userId }) => {
+    await requireRole(ROLES);
+    return users.linkableEmployees(await getDataSource(), userId);
   });
 }

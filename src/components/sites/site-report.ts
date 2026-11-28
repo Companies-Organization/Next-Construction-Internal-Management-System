@@ -1,29 +1,30 @@
-import { formatDate } from '@/lib/format';
+import { APP_TZ, formatDate } from '@/lib/format';
 import { t } from '@/lib/strings/en';
 import type { SiteReport } from '@/server/services/site-costs.service';
 
 const C = t.siteCosts;
 const R = C.reportCols;
 const n = (v: string) => Number(v);
+/** Thousands separators, 2 decimals. */
+const MONEY_FORMAT = '#,##0.00';
 
-/** Builds the site report workbook in the browser and downloads it. exceljs loads on demand. */
-export async function downloadSiteReport(
-  site: { siteNo: string; name: string; clientName: string },
-  r: SiteReport,
-) {
+type ReportSite = { siteNo: string; name: string; clientName: string };
+type Column = { header: string; width: number; money?: boolean };
+
+/** The site report workbook. exceljs loads on demand. */
+export async function buildSiteReport(site: ReportSite, r: SiteReport) {
   const { Workbook } = await import('exceljs');
   const wb = new Workbook();
   wb.created = new Date();
 
-  const sheet = (name: string, cols: { header: string; width: number }[], rows: unknown[][]) => {
+  const sheet = (name: string, cols: Column[], rows: unknown[][]) => {
     const ws = wb.addWorksheet(name);
     ws.columns = cols.map((c) => ({ header: c.header, width: c.width }));
     ws.getRow(1).font = { bold: true };
     ws.views = [{ state: 'frozen', ySplit: 1 }];
     for (const row of rows) ws.addRow(row);
-    // Amount columns: thousands separators, 2 decimals.
-    ws.columns.forEach((col) => {
-      if (col.header === R.amount || col.header === t.deliveries.f.total) col.numFmt = '#,##0.00';
+    cols.forEach((c, i) => {
+      if (c.money) ws.getColumn(i + 1).numFmt = MONEY_FORMAT;
     });
     return ws;
   };
@@ -33,7 +34,7 @@ export async function downloadSiteReport(
     C.sheets.summary,
     [
       { header: R.item, width: 36 },
-      { header: R.amount, width: 18 },
+      { header: R.amount, width: 18, money: true },
     ],
     [
       [`${site.siteNo} · ${site.name}`, null],
@@ -51,7 +52,7 @@ export async function downloadSiteReport(
       [C.total, n(c.total)],
       [],
       [C.budget, c.budget ? n(c.budget) : null],
-      [C.budgetUsed(c.budgetUsedPercent ?? 0), null],
+      [c.budget ? C.budgetUsed(c.budgetUsedPercent ?? 0) : C.noBudgetShort, null],
       [Number(c.profit) < 0 ? C.loss : C.profit, n(c.profit)],
       [C.cash, n(c.cash)],
     ],
@@ -66,13 +67,13 @@ export async function downloadSiteReport(
       { header: R.employee, width: 26 },
       { header: R.days, width: 10 },
       { header: R.otHours, width: 10 },
-      { header: R.amount, width: 16 },
+      { header: R.amount, width: 16, money: true },
     ],
     [
       ...r.labourRuns.map((l) => [
         l.payRunNo,
         `${formatDate(l.periodFrom)} – ${formatDate(l.periodTo)}`,
-        `${l.workers} ${R.workers.toLowerCase()}`,
+        R.workerCount(l.workers),
         n(l.paidDays),
         null,
         n(l.amount),
@@ -96,9 +97,9 @@ export async function downloadSiteReport(
       { header: t.deliveries.f.supplier, width: 26 },
       { header: t.deliveries.f.billNo, width: 12 },
       { header: t.deliveries.f.items, width: 44 },
-      { header: t.deliveries.f.transport, width: 14 },
-      { header: t.deliveries.f.total, width: 16 },
-      { header: t.deliveries.f.balance, width: 16 },
+      { header: t.deliveries.f.transport, width: 14, money: true },
+      { header: t.deliveries.f.total, width: 16, money: true },
+      { header: t.deliveries.f.balance, width: 16, money: true },
       { header: R.status, width: 12 },
     ],
     r.deliveries.map((d) => [
@@ -121,7 +122,7 @@ export async function downloadSiteReport(
       { header: R.date, width: 12 },
       { header: R.for, width: 28 },
       { header: R.method, width: 14 },
-      { header: R.amount, width: 16 },
+      { header: R.amount, width: 16, money: true },
       { header: R.status, width: 12 },
     ],
     r.payments.map((p) => [
@@ -141,7 +142,7 @@ export async function downloadSiteReport(
       { header: R.machine, width: 26 },
       { header: R.description, width: 36 },
       { header: R.vendor, width: 20 },
-      { header: R.amount, width: 14 },
+      { header: R.amount, width: 14, money: true },
     ],
     r.repairs.map((x) => [
       formatDate(x.date),
@@ -152,6 +153,16 @@ export async function downloadSiteReport(
     ]),
   );
 
+  return wb;
+}
+
+/** Dated with today in Sri Lanka, not in UTC. */
+export const reportFileName = (siteNo: string, now: Date): string =>
+  `${siteNo}-report-${now.toLocaleDateString('en-CA', { timeZone: APP_TZ })}.xlsx`;
+
+/** Builds the site report in the browser and downloads it. */
+export async function downloadSiteReport(site: ReportSite, r: SiteReport) {
+  const wb = await buildSiteReport(site, r);
   const buffer = await wb.xlsx.writeBuffer();
   const blob = new Blob([buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -159,7 +170,7 @@ export async function downloadSiteReport(
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${site.siteNo}-report-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  a.download = reportFileName(site.siteNo, new Date());
   a.click();
   URL.revokeObjectURL(url);
 }

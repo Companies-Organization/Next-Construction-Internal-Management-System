@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm, useWatch, type Resolver } from 'react-hook-form';
 import { useNotify } from '@/components/feedback/NotifyProvider';
+import { useSubmitBlocked } from '@/components/form/use-hydrated';
 import { applyActionErrors } from '@/components/form/apply-action-errors';
 import { FormSelectField, FormTextField } from '@/components/form/fields';
 import { FormSection } from '@/components/form/FormSection';
@@ -94,6 +95,7 @@ export function SupplierForm({
     mode: 'onTouched',
   });
   const { control, setValue, formState, setError: setFieldError } = form;
+  const submitBlocked = useSubmitBlocked(formState, isEdit);
   const province = useWatch({ control, name: 'province' });
   const districtOptions = (
     province ? [...PROVINCE_DISTRICTS[province as Province]] : DISTRICTS
@@ -118,7 +120,7 @@ export function SupplierForm({
   });
 
   return (
-    <Box component="form" onSubmit={onSubmit} noValidate>
+    <Box component="form" method="post" onSubmit={onSubmit} noValidate>
       <Stack spacing={2.5}>
         {error ? <Alert severity="error">{error}</Alert> : null}
 
@@ -271,7 +273,7 @@ export function SupplierForm({
             type="submit"
             variant="contained"
             loading={formState.isSubmitting}
-            disabled={isEdit && !formState.isDirty}
+            disabled={submitBlocked}
           >
             {isEdit ? t.common.save : S.add}
           </Button>

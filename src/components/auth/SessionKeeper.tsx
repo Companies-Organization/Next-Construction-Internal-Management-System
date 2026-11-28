@@ -17,7 +17,8 @@ const lastRefresh = (): number => {
 
 /**
  * Keeps the session alive while the app is open: refreshes the access token in the
- * background (one tab at a time), and right away when you come back to a sleeping tab.
+ * background (one tab at a time), on page load and when you come back to a sleeping tab,
+ * whenever the last refresh is old.
  * If the sign-in has ended (signed out elsewhere, expired), goes to the sign-in page.
  */
 export function SessionKeeper() {
@@ -38,12 +39,9 @@ export function SessionKeeper() {
         router.replace(`/login?next=${encodeURIComponent(next)}`);
       }
     };
-    // A fresh page load already has a fresh access token.
-    try {
-      localStorage.setItem(KEY, String(Date.now()));
-    } catch {
-      /* ignore */
-    }
+    // A page load does not renew the token, so check straight away. Only real
+    // refreshes are recorded above.
+    void tick();
     const timer = setInterval(() => void tick(), 60_000);
     const onVisible = () => void tick();
     document.addEventListener('visibilitychange', onVisible);

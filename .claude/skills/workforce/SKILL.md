@@ -38,6 +38,13 @@ Rules verified in code on 2026-11-26.
   Cancel that pay run to change this day").
 - Saving the day sheet reloads the month grid (`SiteAttendance` / `reloadKey`).
 
+## Labourer count for daily progress (2026-11-28)
+
+The daily progress form starts its "labourers" number from the attendance of that site and day:
+`PRESENT` plus `HALF_DAY`, rows not deleted (`defaultLabourCount` in `site-progress.service.ts`).
+`ABSENT`, `LEAVE` and other sites do not count. It is a starting point only: the person adding the
+progress may change it. The client sees the number, never who was there (see `client-portal`).
+
 ## Open work
 
 - None recorded.
