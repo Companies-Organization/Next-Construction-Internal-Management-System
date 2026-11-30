@@ -2,19 +2,36 @@
  * Demo data for trying the app: employees, clients, sites with payment plans and payments,
  * machines with movements and repairs, worker assignments and ~4 months of attendance,
  * weekly pay runs with payments and advances, suppliers with drivers, deliveries and
- * supplier payments. Everything goes through the app's own services, so every rule,
+ * supplier payments, the company letterhead and proposals, quotations and invoices.
+ * Everything goes through the app's own services, so every rule,
  * number sequence and history entry is real. Dates are relative to today.
  *
  *   npm run db:seed:demo            refuses if business data already exists
  *   npm run db:seed:demo -- --reset deletes ALL business data first (keeps users and lists)
+ *   npm run db:seed:demo -- --documents adds only the letterhead and documents to an existing
+ *                                       demo database (refuses if any document exists)
+ *   npm run db:seed:demo -- --work-plan adds only site work plans and daily progress to an
+ *                                       existing demo database (refuses if any plan task exists)
+ *   npm run db:seed:demo -- --progress-photos adds demo photos to demo daily progress that has
+ *                                       none (safe to run again)
  *
  * The same data comes out every time (fixed random seed). Run `npm run db:seed` first.
  */
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import type { DataSource } from 'typeorm';
+import { storage } from '../src/server/storage/storage';
 import { advanceSchema, createPayRunSchema } from '../src/lib/validation/payroll';
 import { siteOnDate } from '../src/lib/machines';
 import { assignSchema, attendanceSheetSchema } from '../src/lib/validation/attendance';
 import { clientSchema } from '../src/lib/validation/client';
+import { planTaskSchema, taskDoneSchema } from '../src/lib/validation/site-plan';
+import { createProgressSchema, updateProgressSchema } from '../src/lib/validation/site-progress';
+import {
+  companyProfileSchema,
+  documentSchema,
+  updateDocumentSchema,
+} from '../src/lib/validation/document';
 import { employeeSchema } from '../src/lib/validation/employee';
 import {
   createMachineSchema,
@@ -34,10 +51,15 @@ import {
   supplierSchema,
 } from '../src/lib/validation/supplier';
 import * as clients from '../src/server/services/client.service';
+import * as companyProfile from '../src/server/services/company-profile.service';
+import * as documents from '../src/server/services/document.service';
 import * as employees from '../src/server/services/employee.service';
 import * as machines from '../src/server/services/machine.service';
 import * as payroll from '../src/server/services/payroll.service';
 import * as sites from '../src/server/services/site.service';
+import { saveUpload } from '../src/server/services/file.service';
+import * as sitePlan from '../src/server/services/site-plan.service';
+import * as siteProgress from '../src/server/services/site-progress.service';
 import * as suppliers from '../src/server/services/supplier.service';
 import type { Actor } from '../src/server/services/types';
 import * as workforce from '../src/server/services/workforce.service';
@@ -98,6 +120,10 @@ function need(map: Map<string, string>, name: string, what: string): string {
 // ---------- Reset / guard ----------
 
 const BUSINESS_TABLES = [
+  'site_daily_progress',
+  'site_plan_tasks',
+  'document_lines',
+  'documents',
   'supplier_payment_allocations',
   'supplier_payments',
   'delivery_items',
@@ -138,6 +164,9 @@ const SEQUENCES = [
   'supplier_no_seq',
   'delivery_no_seq',
   'supplier_payment_no_seq',
+  'proposal_no_seq',
+  'quotation_no_seq',
+  'invoice_no_seq',
 ];
 
 async function guardOrReset(ds: DataSource, reset: boolean): Promise<void> {
@@ -152,6 +181,8 @@ async function guardOrReset(ds: DataSource, reset: boolean): Promise<void> {
     );
   if (!reset) return;
   await ds.transaction(async (em) => {
+    // Documents point at each other (revisions, conversions); clear the links first.
+    await em.query(`UPDATE documents SET "previousRevisionId" = NULL, "sourceDocumentId" = NULL`);
     for (const table of BUSINESS_TABLES) await em.query(`DELETE FROM ${table}`);
     // History of the deleted records goes too; user and list history stays.
     await em.query(
@@ -372,15 +403,21 @@ const EMPLOYEES: {
 
 async function main(): Promise<void> {
   const reset = process.argv.includes('--reset');
+  const documentsOnly = process.argv.includes('--documents');
+  const workPlanOnly = process.argv.includes('--work-plan');
+  const photosOnly = process.argv.includes('--progress-photos');
   const ds = await openDataSource();
   try {
-    await guardOrReset(ds, reset);
+    if (!documentsOnly && !workPlanOnly && !photosOnly) await guardOrReset(ds, reset);
     const [admin] = (await ds.query(
       `SELECT id FROM users WHERE role = 'ADMIN' AND "deletedAt" IS NULL ORDER BY "createdAt" LIMIT 1`,
     )) as { id: string }[];
     if (!admin) throw new Error('No admin user. Run "npm run db:seed" first.');
     const actor: Actor = { id: admin.id, fullName: 'Demo data', role: 'ADMIN' };
-    await run(ds, actor);
+    if (documentsOnly) await seedDocuments(ds, actor);
+    else if (workPlanOnly) await seedWorkPlans(ds, actor);
+    else if (photosOnly) await seedProgressPhotos(ds, actor);
+    else await run(ds, actor);
     console.log('\nDemo data is ready.');
   } finally {
     await ds.destroy();
@@ -1572,6 +1609,456 @@ async function run(ds: DataSource, actor: Actor): Promise<void> {
     actor,
   );
   log('Bandara house marked completed');
+
+  await seedWorkPlans(ds, actor);
+  await seedDocuments(ds, actor);
+}
+
+// ---------- Site work plans and daily progress ----------
+
+/** A phase of work and its share of the site's planned time. */
+type Phase = [title: string, share: number, steps: string[]];
+
+const NEW_HOUSE: Phase[] = [
+  [
+    'Site clearing and setting out',
+    4,
+    ['Clear the land', 'Mark the building lines', 'Check levels'],
+  ],
+  [
+    'Excavation and foundations',
+    12,
+    ['Excavate footings', 'Lay foundation concrete', 'Rubble work'],
+  ],
+  [
+    'Columns and ground floor slab',
+    14,
+    ['Fix column steel', 'Pour columns', 'Cast the floor slab'],
+  ],
+  ['Block work, ground floor', 12, ['Block work to lintel level', 'Cast lintels', 'Finish walls']],
+  ['Upper floor slab and columns', 12, ['Formwork for slab', 'Fix slab steel', 'Pour upper slab']],
+  ['Block work, upper floor', 10, ['Upper floor walls', 'Window openings', 'Parapet wall']],
+  ['Roofing', 10, ['Roof timber', 'Fix roof sheets', 'Gutters and ridges']],
+  ['Plastering', 10, ['Plaster inside walls', 'Plaster outside walls', 'Ceiling work']],
+  ['Electrical and plumbing', 8, ['Conduits and wiring', 'Water lines', 'Fix bathroom fittings']],
+  ['Floor tiling and finishes', 8, ['Floor tiling', 'Wall tiling', 'Painting']],
+];
+const PHASES: Record<string, Phase[]> = {
+  'Silva residence': NEW_HOUSE,
+  'Ranasinghe holiday home': NEW_HOUSE,
+  'Fernando villa renovation': [
+    [
+      'Stripping and demolition',
+      10,
+      ['Remove old tiles', 'Break out partition walls', 'Clear debris'],
+    ],
+    ['Structural repairs', 15, ['Repair cracked beams', 'Strengthen columns', 'Patch the slab']],
+    ['New bathroom walls', 15, ['Block walls', 'Door frames', 'Waterproofing']],
+    [
+      'Plumbing and electrical',
+      15,
+      ['New water lines', 'Rewire rooms', 'Fix switches and sockets'],
+    ],
+    ['Plastering and ceiling', 15, ['Plaster new walls', 'Ceiling boards', 'Cornices']],
+    ['Tiling', 15, ['Bathroom wall tiles', 'Floor tiles', 'Grouting']],
+    ['Painting and handover', 15, ['Undercoat', 'Final coats', 'Clean and snag list']],
+  ],
+  'Perera house extension': [
+    ['Setting out', 5, ['Mark the extension', 'Check boundary']],
+    ['Foundations', 15, ['Excavate footings', 'Foundation concrete', 'Damp proof course']],
+    ['Columns and slab', 20, ['Column steel', 'Pour columns', 'Cast slab']],
+    ['Block work', 15, ['Walls to lintel', 'Lintels', 'Join to old house']],
+    ['Roof', 15, ['Roof timber', 'Clay tiles', 'Flashing to old roof']],
+    ['Plaster, services and finishes', 30, ['Plastering', 'Wiring and water', 'Tiling and paint']],
+  ],
+  'Jayasinghe roof repair': [
+    ['Remove old roof', 25, ['Take down sheets', 'Clear the roof space']],
+    ['Timber repairs', 35, ['Replace rotten rafters', 'New purlins']],
+    ['New roof sheets', 25, ['Fix Amano sheets', 'Seal the joints']],
+    ['Gutters and ridges', 15, ['Fix gutters', 'Fix ridge caps']],
+  ],
+};
+
+/**
+ * A work plan for each started demo site (phases spread over its planned time; phases already
+ * finished are ticked, an on-hold site stops half way) with tasks for yesterday, today and
+ * tomorrow, and daily progress for the last two weeks of work days, counting labourers from
+ * attendance. No photos (they need real image files).
+ */
+async function seedWorkPlans(ds: DataSource, actor: Actor): Promise<void> {
+  const [{ n }] = (await ds.query(`SELECT count(*)::int AS n FROM site_plan_tasks`)) as [
+    { n: number },
+  ];
+  if (n > 0) throw new Error('Work plans already exist; the demo work plans were not added.');
+  const siteRows = (await ds.query(
+    `SELECT id, name, status, "startDate"::text AS start, "expectedEndDate"::text AS "end"
+       FROM sites WHERE "deletedAt" IS NULL AND status IN ('IN_PROGRESS', 'ON_HOLD')
+        AND "startDate" IS NOT NULL AND "expectedEndDate" IS NOT NULL`,
+  )) as { id: string; name: string; status: string; start: string; end: string }[];
+
+  let tasks = 0;
+  let days = 0;
+  for (const site of siteRows) {
+    const phases = PHASES[site.name];
+    if (!phases) continue;
+    const span = Math.round((toDate(site.end).getTime() - toDate(site.start).getTime()) / dayMs);
+    const total = phases.reduce((a, p) => a + p[1], 0);
+    const onHold = site.status === 'ON_HOLD';
+    let from = site.start;
+    const windows: { title: string; steps: string[]; start: string; end: string }[] = [];
+    for (const [i, [title, share, steps]] of phases.entries()) {
+      const last = i === phases.length - 1;
+      const end = last
+        ? site.end
+        : minDate(addDays(from, Math.max(1, Math.round((span * share) / total)) - 1), site.end);
+      windows.push({ title, steps, start: from, end });
+      if (!last) from = minDate(addDays(end, 1), site.end);
+    }
+
+    const add = async (
+      title: string,
+      startDate: string,
+      endDate: string,
+      order: number,
+      done: boolean,
+      details = '',
+    ) => {
+      const task = await sitePlan.createPlanTask(
+        ds,
+        planTaskSchema.parse({
+          siteId: site.id,
+          title,
+          details,
+          startDate,
+          endDate,
+          sortOrder: order,
+        }),
+        actor,
+      );
+      if (done) {
+        await sitePlan.setTaskDone(ds, taskDoneSchema.parse({ id: task.id, done: true }), actor);
+        // Ticked on its last day (5 pm in Colombo), not at the moment the demo data was made.
+        await ds.query(
+          `UPDATE site_plan_tasks SET "doneAt" = ($2::date + time '17:00') AT TIME ZONE 'Asia/Colombo' WHERE id = $1`,
+          [task.id, endDate],
+        );
+      }
+      tasks++;
+    };
+
+    // The phases; one on an on-hold site stays open from its second half.
+    for (const [i, w] of windows.entries()) {
+      const done = w.end < TODAY && !(onHold && i >= windows.length / 2);
+      await add(w.title, w.start, w.end, i, done, w.steps.join(', '));
+    }
+
+    // Yesterday, today and tomorrow on a running site: the current phase's next steps.
+    const current = windows.find((w) => w.start <= TODAY && TODAY <= w.end);
+    if (!onHold && current) {
+      for (const [i, offset] of [-1, 0, 1].entries()) {
+        const day = addDays(TODAY, offset);
+        if (day < site.start || day > site.end) continue;
+        await add(
+          `${current.steps[i % current.steps.length]} (${current.title.toLowerCase()})`,
+          day,
+          day,
+          10 + i,
+          offset < 0,
+        );
+      }
+    }
+
+    // Daily progress: the last two weeks of work days (no Sundays) while the site was running.
+    if (onHold) continue;
+    for (const day of workDays(maxDate(site.start, ago(14)), TODAY)) {
+      const w = windows.find((x) => x.start <= day && day <= x.end) ?? windows[windows.length - 1]!;
+      const [{ count }] = (await ds.query(
+        `SELECT count(*)::int AS count FROM attendance
+          WHERE "siteId" = $1 AND date = $2 AND status IN ('PRESENT', 'HALF_DAY') AND "deletedAt" IS NULL`,
+        [site.id, day],
+      )) as [{ count: number }];
+      const step = w.steps[toDate(day).getUTCDate() % w.steps.length]!;
+      await siteProgress.createProgress(
+        ds,
+        createProgressSchema.parse({
+          siteId: site.id,
+          workDate: day,
+          description: `${w.title}: ${step.toLowerCase()}. Work went to plan; site cleaned at the end of the day.`,
+          labourerCount: count || between(4, 9),
+          photoFileIds: [],
+        }),
+        actor,
+      );
+      days++;
+    }
+  }
+  log(`Work plans: ${tasks} tasks on ${siteRows.length} sites, ${days} days of progress`);
+  await seedProgressPhotos(ds, actor);
+}
+
+/** Free Pexels photos in scripts/demo-photos (see CREDITS.md), by kind of work. */
+const PHOTO_GROUPS: Record<string, string[]> = {
+  foundation: ['foundation-1.jpg', 'foundation-2.jpg', 'foundation-3.jpg'],
+  walls: ['walls-1.jpg', 'walls-2.jpg', 'walls-3.jpg'],
+  roof: ['roof-1.jpg', 'roof-2.jpg'],
+  finishes: ['finishes-1.jpg', 'walls-3.jpg'],
+};
+const photoGroup = (description: string): string => {
+  const d = description.toLowerCase();
+  if (/roof|gutter|ridge|timber|sheets/.test(d)) return 'roof';
+  if (/block|wall|brick/.test(d)) return 'walls';
+  if (/plaster|til|paint|finish|ceiling|plumbing|electrical|wiring|services/.test(d))
+    return 'finishes';
+  return 'foundation';
+};
+
+/**
+ * Two photos on each demo progress day that has none, through the normal upload (so they go to
+ * S3 when STORAGE_DRIVER=s3). Each site gets its own copies, so one client never sees another's
+ * files. Safe to run again: days that already have photos are left alone.
+ */
+async function seedProgressPhotos(ds: DataSource, actor: Actor): Promise<void> {
+  const rows = (await ds.query(
+    `SELECT id, "siteId", description, "labourerCount", "workDate"::text AS day
+       FROM site_daily_progress
+      WHERE "deletedAt" IS NULL AND "savedByName" = 'Demo data' AND cardinality("photoFileIds") = 0
+      ORDER BY "siteId", "workDate"`,
+  )) as { id: string; siteId: string; description: string; labourerCount: number; day: string }[];
+  const dir = path.join(__dirname, 'demo-photos');
+  const uploaded = new Map<string, string>();
+  const upload = async (siteId: string, file: string) => {
+    const key = `${siteId}/${file}`;
+    if (!uploaded.has(key)) {
+      const info = await saveUpload(
+        ds,
+        storage(),
+        { purpose: 'PROGRESS_PHOTO', name: file, bytes: await readFile(path.join(dir, file)) },
+        actor,
+      );
+      uploaded.set(key, info.id);
+    }
+    return uploaded.get(key)!;
+  };
+  for (const [i, r] of rows.entries()) {
+    const group = PHOTO_GROUPS[photoGroup(r.description)]!;
+    const pick = [group[i % group.length]!, group[(i + 1) % group.length]!];
+    const photoFileIds = [...new Set(await Promise.all(pick.map((f) => upload(r.siteId, f))))];
+    await siteProgress.updateProgress(
+      ds,
+      updateProgressSchema.parse({
+        id: r.id,
+        description: r.description,
+        labourerCount: r.labourerCount,
+        photoFileIds,
+      }),
+      actor,
+    );
+  }
+  log(`Progress photos: ${uploaded.size} uploaded, ${rows.length} days given photos`);
+}
+
+// ---------- Letterhead, proposals, quotations and invoices ----------
+
+type Line = [description: string, quantity: string, unit: string, rate: string];
+const lines = (list: Line[]) =>
+  list.map(([description, quantity, unit, rate]) => ({ description, quantity, unit, rate }));
+
+const DEMO_TERMS = [
+  '1. Prices are in Sri Lankan rupees and valid for 30 days from the issue date.',
+  '2. Work starts on receipt of the first payment stage.',
+  '3. Changes to the scope are quoted and invoiced as extra work.',
+  '4. Payments by bank transfer or cheque in favour of Next Construction (Pvt) Ltd.',
+].join('\n');
+
+/**
+ * The letterhead (only if none is saved) and a set of documents that shows every state:
+ * issued, revised (Rev 2 with Rev 1 superseded), converted to an invoice, voided and a draft.
+ * No proposals: they are paused (owner, 2026-11-29).
+ * Issued in date order, so the numbers follow the dates. Needs the demo sites by name.
+ */
+async function seedDocuments(ds: DataSource, actor: Actor): Promise<void> {
+  const [{ n }] = (await ds.query(`SELECT count(*)::int AS n FROM documents`)) as [{ n: number }];
+  if (n > 0) throw new Error('Documents already exist; the demo documents were not added.');
+
+  if (!(await companyProfile.getCompanyProfile(ds))) {
+    await companyProfile.saveCompanyProfile(
+      ds,
+      companyProfileSchema.parse({
+        name: 'Next Construction (Pvt) Ltd',
+        addressLine: '128, Peradeniya Road, Kandy 20000',
+        phones: [
+          { number: '0812234567', label: 'OFFICE', isPrimary: true },
+          { number: '0771234567', label: 'WHATSAPP', isPrimary: false },
+        ],
+        email: 'office@nextconstruction.lk',
+        website: 'www.nextconstruction.lk',
+        vatNo: '114567890-7000',
+        bankDetails:
+          'Next Construction (Pvt) Ltd\nCommercial Bank, Kandy branch\nAccount 1000 2345 6789',
+        defaultTerms: DEMO_TERMS,
+        footer: 'Thank you for building with us.',
+        logoFileId: null,
+      }),
+      actor,
+    );
+    log('Company letterhead saved');
+  }
+
+  const siteRows = (await ds.query(
+    `SELECT id, name, "clientId" FROM sites WHERE "deletedAt" IS NULL`,
+  )) as { id: string; name: string; clientId: string }[];
+  /** A site and its client, as the form fills them in. */
+  const siteOf = (name: string) => {
+    const s = siteRows.find((r) => r.name === name);
+    if (!s) throw new Error(`Site "${name}" not found. Run the full demo seed first.`);
+    return { siteId: s.id, clientId: s.clientId };
+  };
+
+  const draft = async (input: Record<string, unknown>) => {
+    const data = documentSchema.parse({
+      clientId: null,
+      siteId: null,
+      toBlock: '',
+      validUntil: '',
+      dueDate: '',
+      scope: '',
+      lines: [],
+      discount: '',
+      vatPercent: '',
+      notes: '',
+      terms: DEMO_TERMS,
+      ...input,
+    });
+    const { id } = await documents.createDraft(ds, data, actor);
+    return { id, data };
+  };
+  const issue = async (input: Record<string, unknown>) => {
+    const d = await draft(input);
+    const { ref } = await documents.issueDocument(ds, d.id, actor);
+    return { ...d, ref };
+  };
+  const made: string[] = [];
+
+  // A quotation for the roof repair, later voided (the client chose another roof sheet).
+  const roof = await issue({
+    type: 'QUOTATION',
+    title: 'Roof repair with Amano sheets',
+    ...siteOf('Jayasinghe roof repair'),
+    issueDate: ago(70),
+    validUntil: ago(40),
+    scope: 'Remove the damaged roof sheets, repair the timber and fix new Amano sheets.',
+    lines: lines([
+      ['Remove old roof sheets and dispose', '1', 'LS', '45000'],
+      ['Replace rotten rafters and purlins', '14', 'nos', '6500'],
+      ['Supply and fix Amano roofing sheets', '1150', 'sq ft', '410'],
+      ['Ridge and gutters', '1', 'LS', '68000'],
+    ]),
+  });
+  made.push(roof.ref);
+
+  // The shop building: a quotation revised once and converted to an invoice.
+  const shop = siteOf('Wijaya Traders shop building');
+  const shopLines = lines([
+    ['Site clearing and setting out', '1', 'LS', '185000'],
+    ['Excavation and foundations', '1', 'LS', '1240000'],
+    ['Reinforced concrete columns, beams and slab', '2400', 'sq ft', '1450'],
+    ['Block work and plaster', '2400', 'sq ft', '820'],
+    ['Roofing', '1', 'LS', '1150000'],
+    ['Electrical and plumbing', '1', 'LS', '960000'],
+    ['Floor tiling', '2400', 'sq ft', '480'],
+  ]);
+  const shopQuote = await issue({
+    type: 'QUOTATION',
+    title: 'Two-storey shop building',
+    ...shop,
+    issueDate: ago(38),
+    validUntil: ago(8),
+    lines: shopLines,
+  });
+  const rev2 = await documents.reviseDocument(ds, shopQuote.id, actor);
+  await documents.updateDraft(
+    ds,
+    updateDocumentSchema.parse({
+      ...shopQuote.data,
+      id: rev2.id,
+      issueDate: ago(30),
+      validUntil: addDays(TODAY, 30),
+      discount: '335000',
+      vatPercent: '',
+      notes: 'Revised after the site meeting: discount agreed to match the contract value.',
+    }),
+    actor,
+  );
+  made.push((await documents.issueDocument(ds, rev2.id, actor)).ref);
+
+  // Invoices for running sites; their received and balance come from the site's payments.
+  made.push(
+    (
+      await issue({
+        type: 'INVOICE',
+        title: 'Progress payment: ground floor slab',
+        ...siteOf('Silva residence'),
+        issueDate: ago(20),
+        dueDate: ago(6),
+        lines: lines([['Ground floor slab completed (20% of the contract)', '1', 'LS', '3700000']]),
+      })
+    ).ref,
+  );
+  made.push(
+    (
+      await issue({
+        type: 'INVOICE',
+        title: 'Extra work: bathrooms and pantry',
+        ...siteOf('Fernando villa renovation'),
+        issueDate: ago(12),
+        dueDate: addDays(TODAY, 18),
+        vatPercent: '18',
+        lines: lines([
+          ['Additional wall tiling, two bathrooms', '180', 'sq ft', '650'],
+          ['Pantry cupboards with granite top', '1', 'LS', '285000'],
+        ]),
+      })
+    ).ref,
+  );
+
+  // Someone who is not a client yet.
+  made.push(
+    (
+      await issue({
+        type: 'QUOTATION',
+        title: 'Boundary wall and gate',
+        toBlock: 'Mr. K. Weerasinghe\n45, Lake Road\nKurunegala',
+        issueDate: ago(8),
+        validUntil: addDays(TODAY, 22),
+        discount: '25000',
+        lines: lines([
+          ['Boundary wall, 6 ft high, plastered both sides', '120', 'ft', '6500'],
+          ['Steel sliding gate, painted', '1', 'nos', '145000'],
+        ]),
+      })
+    ).ref,
+  );
+
+  await documents.voidDocument(
+    ds,
+    { id: roof.id, reason: 'Client chose a different roof sheet; a new quotation will follow.' },
+    actor,
+  );
+  await documents.convertToInvoice(ds, rev2.id, actor);
+
+  await draft({
+    type: 'QUOTATION',
+    title: 'Rear verandah extension',
+    ...siteOf('Perera house extension'),
+    issueDate: TODAY,
+    lines: lines([
+      ['Verandah slab and columns', '220', 'sq ft', '1850'],
+      ['Clay roof tiles on timber frame', '240', 'sq ft', '950'],
+    ]),
+  });
+  log(
+    `Documents: ${made.join(', ')}, a voided quotation, a draft invoice from ${made[1]} and a draft quotation`,
+  );
 }
 
 main().catch((err: unknown) => {

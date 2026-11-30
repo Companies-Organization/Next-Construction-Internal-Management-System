@@ -330,10 +330,13 @@ export async function updateClient(
 
 /** Clients with sites cannot be deleted — mark them Inactive instead. */
 export async function clientHasHistory(em: EntityManager, id: string): Promise<boolean> {
-  const [{ n }] = (await em.query(`SELECT count(*)::int AS n FROM sites WHERE "clientId" = $1`, [
-    id,
-  ])) as [{ n: number }];
-  return n > 0 || (await clientHasPortalUsers(em, id));
+  const [{ n }] = (await em.query(
+    `SELECT (SELECT count(*) FROM sites WHERE "clientId" = $1)
+          + (SELECT count(*) FROM documents
+              WHERE "clientId" = $1 AND status <> 'DRAFT' AND "deletedAt" IS NULL) AS n`,
+    [id],
+  )) as [{ n: string }];
+  return Number(n) > 0 || (await clientHasPortalUsers(em, id));
 }
 
 export async function deleteClient(ds: DataSource, id: string, actor: Actor): Promise<void> {
@@ -341,7 +344,7 @@ export async function deleteClient(ds: DataSource, id: string, actor: Actor): Pr
     const c = await loadClient(em, id);
     if (await clientHasHistory(em, id)) {
       throw new AppError(
-        'This client has sites or payments. Mark them as "Inactive" instead of deleting.',
+        'This client has sites, payments or issued documents. Mark them as "Inactive" instead of deleting.',
       );
     }
     await em.getRepository(Client).softDelete(c.id);

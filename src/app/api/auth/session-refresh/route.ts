@@ -4,7 +4,7 @@ import { dbRateLimit, LIMITS } from '@/server/auth/db-rate-limit';
 import { getClientInfo, refreshCookie, setAuthCookies, tokenSettings } from '@/server/auth/session';
 import { getDataSource } from '@/server/db/data-source';
 import { api, clientIp } from '@/server/http/api';
-import { passwordPathFor, safeNext as safeNextFor } from '@/server/auth/redirect';
+import { passwordPathFor, safeNext as safeNextFor, signInPathFor } from '@/server/auth/redirect';
 import { markSessionEnded } from '@/server/http/session-gate';
 import { refreshSession } from '@/server/services/token.service';
 
@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
   const next = safeNext(req.nextUrl.searchParams.get('next'));
   const result = await renewSession(req);
   if (result === 'ended') {
-    const url = new URL('/login', req.url);
+    const url = new URL(signInPathFor(next), req.url);
     if (next !== '/dashboard') url.searchParams.set('next', next);
     return NextResponse.redirect(url);
   }

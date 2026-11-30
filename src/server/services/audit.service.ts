@@ -1,5 +1,5 @@
 import 'server-only';
-import type { DataSource, EntityManager } from 'typeorm';
+import { In, type DataSource, type EntityManager } from 'typeorm';
 import { AuditLog } from '@/server/entities';
 import type { Actor } from './types';
 
@@ -78,13 +78,22 @@ export interface HistoryEntry {
 }
 
 /** Audit rows for one record, newest first, with UPDATE rows broken into field changes. */
-export async function getEntityHistory(
+export function getEntityHistory(
   ds: DataSource,
   entityType: string,
   entityId: string,
 ): Promise<HistoryEntry[]> {
+  return getEntitiesHistory(ds, entityType, [entityId]);
+}
+
+/** Like `getEntityHistory`, for records that share one timeline (e.g. a document's revisions). */
+export async function getEntitiesHistory(
+  ds: DataSource,
+  entityType: string,
+  entityIds: string[],
+): Promise<HistoryEntry[]> {
   const logs = await ds.getRepository(AuditLog).find({
-    where: { entityType, entityId },
+    where: { entityType, entityId: In(entityIds) },
     order: { createdAt: 'DESC' },
     take: 200,
   });

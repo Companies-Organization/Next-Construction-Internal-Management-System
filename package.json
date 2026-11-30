@@ -36,6 +36,8 @@
     "@mui/material-nextjs": "^7.3.10",
     "@mui/x-date-pickers": "^8.29.6",
     "@node-rs/argon2": "^2.2.2",
+    "@react-pdf/renderer": "^4.9.2",
+    "aws4fetch": "^1.0.20",
     "dayjs": "^1.11.23",
     "decimal.js": "^10.6.0",
     "exceljs": "^4.4.0",

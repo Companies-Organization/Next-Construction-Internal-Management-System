@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { homeFor, passwordPathFor, postLoginPath, safeNext } from './redirect';
+import {
+  homeFor,
+  passwordPathFor,
+  postLoginPath,
+  safeNext,
+  signInPathFor,
+  signInPathForRole,
+} from './redirect';
 
 describe('postLoginPath', () => {
   it('sends staff to the dashboard and clients to the portal', () => {
@@ -86,5 +93,24 @@ describe('site supervisor', () => {
   it('leaves other staff roles able to open ordinary staff paths', () => {
     expect(safeNext('MANAGER', '/sites')).toBe('/sites');
     expect(safeNext('MANAGER', '/my-sites')).toBe('/my-sites');
+  });
+});
+
+describe('signInPathFor', () => {
+  it('sends a signed-out visitor of a portal page to the client sign-in page', () => {
+    expect(signInPathFor('/portal')).toBe('/portal/login');
+    expect(signInPathFor('/portal/sites/abc?x=1')).toBe('/portal/login');
+  });
+
+  it('sends everyone else to the staff sign-in page', () => {
+    expect(signInPathFor('/dashboard')).toBe('/login');
+    expect(signInPathFor('/portalish')).toBe('/login');
+    expect(signInPathFor(undefined)).toBe('/login');
+  });
+
+  it('knows each role’s sign-in page', () => {
+    expect(signInPathForRole('CLIENT')).toBe('/portal/login');
+    expect(signInPathForRole('ADMIN')).toBe('/login');
+    expect(signInPathForRole('SITE_SUPERVISOR')).toBe('/login');
   });
 });

@@ -3,6 +3,12 @@ import type { Role } from '@/lib/auth/roles';
 export const STAFF_HOME = '/dashboard';
 export const PORTAL_HOME = '/portal';
 export const SUPERVISOR_HOME = '/my-sites';
+export {
+  CLIENT_SIGN_IN,
+  signInPathFor,
+  signInPathForRole,
+  STAFF_SIGN_IN,
+} from '@/lib/auth/sign-in-paths';
 
 export const homeFor = (role: Role): string =>
   role === 'CLIENT' ? PORTAL_HOME : role === 'SITE_SUPERVISOR' ? SUPERVISOR_HOME : STAFF_HOME;

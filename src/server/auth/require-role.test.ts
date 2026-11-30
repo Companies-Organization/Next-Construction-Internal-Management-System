@@ -131,9 +131,9 @@ describe('requireClient (portal actions)', () => {
 describe('requirePageClient (portal pages)', () => {
   beforeEach(() => getSession.mockReset());
 
-  it('redirects to /login without a session', async () => {
+  it('redirects to the client sign-in page (/portal/login) without a session', async () => {
     getSession.mockResolvedValue(null);
-    await expect(requirePageClient()).rejects.toThrow('REDIRECT:/login');
+    await expect(requirePageClient()).rejects.toThrow('REDIRECT:/portal/login');
   });
   it('answers 403 for ADMIN', async () => {
     getSession.mockResolvedValue(user({ role: 'ADMIN' }));

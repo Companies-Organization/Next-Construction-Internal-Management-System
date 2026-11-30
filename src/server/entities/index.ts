@@ -1,3 +1,6 @@
+import { CompanyProfile } from './company-profile.entity';
+import { DocumentLine } from './document-line.entity';
+import { SalesDocument } from './document.entity';
 import { Attendance } from './attendance.entity';
 import { RateLimitCounter } from './rate-limit.entity';
 import { RefreshToken } from './refresh-token.entity';
@@ -40,6 +43,9 @@ import { StoredFile } from './stored-file.entity';
 import { User } from './user.entity';
 
 export {
+  CompanyProfile,
+  DocumentLine,
+  SalesDocument,
   Attendance,
   RateLimitCounter,
   RefreshToken,
@@ -124,4 +130,7 @@ export const entities = [
   DeliveryItem,
   SupplierPayment,
   SupplierPaymentAllocation,
+  CompanyProfile,
+  SalesDocument,
+  DocumentLine,
 ];

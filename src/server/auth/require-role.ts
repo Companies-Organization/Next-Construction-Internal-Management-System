@@ -3,7 +3,7 @@ import { forbidden, redirect } from 'next/navigation';
 import type { Role } from '@/lib/auth/roles';
 import { ForbiddenError, UnauthorizedError } from './errors';
 import { isRoleAllowed } from './policy';
-import { passwordPathFor } from './redirect';
+import { CLIENT_SIGN_IN, passwordPathFor, STAFF_SIGN_IN } from './redirect';
 import { getSession, type SessionUser } from './session';
 
 interface RequireOptions {
@@ -35,7 +35,7 @@ export async function requirePageRole(
   opts: RequireOptions = {},
 ): Promise<SessionUser> {
   const user = await getSession();
-  if (!user) redirect('/login');
+  if (!user) redirect(STAFF_SIGN_IN);
   if (user.mustChangePassword && !opts.allowPendingPasswordChange)
     redirect(passwordPathFor(user.role));
   // Answers 403 and renders app/forbidden.tsx (experimental.authInterrupts).
@@ -65,7 +65,7 @@ export async function requireClient(opts: RequireOptions = {}): Promise<ClientUs
 /** For portal pages and layouts: redirects to sign-in or the password page, answers 403 to staff. */
 export async function requirePageClient(opts: RequireOptions = {}): Promise<ClientUser> {
   const user = await getSession();
-  if (!user) redirect('/login');
+  if (!user) redirect(CLIENT_SIGN_IN);
   if (!isClientUser(user)) forbidden();
   if (user.mustChangePassword && !opts.allowPendingPasswordChange)
     redirect(passwordPathFor('CLIENT'));

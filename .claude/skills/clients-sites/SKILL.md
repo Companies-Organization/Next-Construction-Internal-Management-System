@@ -23,7 +23,8 @@ Rules verified in code on 2026-11-26. Product decisions from 2026-11-25.
 
 - Number `CLI-...`. Type `INDIVIDUAL` or `COMPANY`, origin `LOCAL` or `FOREIGN`, status
   `ACTIVE`/`INACTIVE`. Display name: company name, or first + last name (`clientDisplayName`).
-- Delete only without history (`clientHasHistory`).
+- Delete only without history (`clientHasHistory`). Issued, superseded or voided documents count
+  as history (2026-11-28, see `documents`); drafts do not.
 
 ## Sites
 
@@ -33,7 +34,8 @@ Rules verified in code on 2026-11-26. Product decisions from 2026-11-25.
 - **COMPLETED / CANCELLED** is refused while workers are still assigned after the end date.
   Machines may stay on it and show "Waiting to return" (2026-11-28, see `machinery`).
 - The client can't change once the site has client payments.
-- Delete only with no payments, extra work, machine moves, assignments or deliveries;
+- Delete only with no payments, extra work, machine moves, assignments, deliveries or issued
+  documents (2026-11-28, see `documents`);
   otherwise set CANCELLED.
 
 ## Payment plan and client payments (money: size L)

@@ -11,7 +11,7 @@ export function newNonce(): string {
  * Content-Security-Policy. Scripts must carry this request's nonce ('strict-dynamic' lets
  * Next.js load its own chunks), so injected scripts never run. Styles allow inline: MUI and
  * the dev server add <style> tags at run time (no nonce may be listed for styles, or browsers
- * would ignore 'unsafe-inline'). Nothing may frame the app; forms post only to itself.
+ * would ignore 'unsafe-inline'). Nothing may frame the app, and the app frames only its own PDFs; forms post only to itself.
  */
 export function buildCsp(nonce: string, dev: boolean): string {
   return [
@@ -26,7 +26,8 @@ export function buildCsp(nonce: string, dev: boolean): string {
     `font-src 'self' data:`,
     `connect-src 'self'${dev ? ' ws: wss:' : ''}`,
     `worker-src 'self' blob:`,
-    `frame-src 'none'`,
+    // PDFs open in a dialog from blob: URLs the page made itself; nothing else is framed.
+    `frame-src blob:`,
     `frame-ancestors 'none'`,
     `object-src 'none'`,
     `base-uri 'self'`,

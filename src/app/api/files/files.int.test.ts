@@ -19,13 +19,21 @@ vi.mock('@/server/auth/session', () => ({
   getClientIp: async () => '127.0.0.1',
 }));
 vi.mock('@/server/db/data-source', () => ({ getDataSource: async () => ds }));
-vi.mock('@/server/storage/storage', () => ({
-  storage: () => ({
-    get: async () => Buffer.from('x'),
-    put: async () => undefined,
-    remove: async () => undefined,
-  }),
-}));
+const missing = vi.hoisted(() => ({ current: false }));
+vi.mock('@/server/storage/storage', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/server/storage/storage')>();
+  return {
+    ...real,
+    storage: () => ({
+      get: async () => {
+        if (missing.current) throw new real.MissingFileError();
+        return Buffer.from('x');
+      },
+      put: async () => undefined,
+      remove: async () => undefined,
+    }),
+  };
+});
 
 let ds: DataSource;
 let f: WorkFixture;
@@ -71,6 +79,22 @@ beforeEach(() => {
 describe('GET /api/files/[id]', () => {
   it('is 401 without a session', async () => {
     expect((await read(randomUUID())).status).toBe(401);
+  });
+
+  it('is a quiet 404 when the record exists but the bytes are gone', async () => {
+    const id = await addFile(ds, null, 'EMPLOYEE_NIC');
+    f.fileIds.push(id);
+    session.current = asAdmin();
+    missing.current = true;
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      expect((await read(id)).status).toBe(404);
+      // A missing file is a plain "not found", not a read failure worth logging.
+      expect(logged).not.toHaveBeenCalled();
+    } finally {
+      missing.current = false;
+      logged.mockRestore();
+    }
   });
 
   it('admin reads any file', async () => {
@@ -251,5 +275,58 @@ describe('progress photos', () => {
     const { id } = (await res.json()) as { id: string };
     f.fileIds.push(id);
     expect((await read(id)).status).toBe(200);
+  });
+});
+
+describe('letterhead logo', () => {
+  const PNG = Buffer.from(
+    '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000001e221bc330000000049454e44ae426082',
+    'hex',
+  );
+  const WEBP = Buffer.concat([
+    Buffer.from('RIFF'),
+    Buffer.from([0x1a, 0, 0, 0]),
+    Buffer.from('WEBPVP8 '),
+  ]);
+  const PDF = Buffer.from('%PDF-1.4\n%%EOF\n');
+  const upload = (bytes: Buffer, name: string) => {
+    const form = new FormData();
+    form.set('file', new File([new Uint8Array(bytes)], name));
+    form.set('purpose', 'LETTERHEAD_LOGO');
+    return POST(
+      new NextRequest('http://localhost:3000/api/files', {
+        method: 'POST',
+        body: form,
+        headers: { origin: 'http://localhost:3000' },
+      }),
+      { params: Promise.resolve({}) },
+    );
+  };
+
+  it('accepts PNG and JPEG, refuses WEBP and PDF with the JPG or PNG message', async () => {
+    session.current = asAdmin();
+    const ok = await upload(PNG, 'logo.png');
+    expect(ok.status).toBe(201);
+    f.fileIds.push(((await ok.json()) as { id: string }).id);
+    const jpeg = await upload(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]), 'logo.jpg');
+    expect(jpeg.status).toBe(201);
+    f.fileIds.push(((await jpeg.json()) as { id: string }).id);
+    for (const [bytes, name] of [
+      [WEBP, 'logo.webp'],
+      [PDF, 'logo.pdf'],
+    ] as const) {
+      const res = await upload(bytes, name);
+      expect(res.status, name).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe('Upload a JPG or PNG image.');
+    }
+  });
+
+  it('is refused for a client, a supervisor and a manager', async () => {
+    session.current = asClient(f.userA, f.clientA);
+    expect((await upload(PNG, 'logo.png')).status).toBe(403);
+    session.current = asSupervisor(f.supervisor1);
+    expect((await upload(PNG, 'logo.png')).status).toBe(403);
+    session.current = { ...asSupervisor(f.manager), role: 'MANAGER' };
+    expect((await upload(PNG, 'logo.png')).status).toBe(403);
   });
 });

@@ -13,9 +13,11 @@ export type NavIcon =
   | 'payroll'
   | 'suppliers'
   | 'deliveries'
+  | 'documents'
   | 'requests'
   | 'security'
-  | 'mySites';
+  | 'mySites'
+  | 'lists';
 
 export interface NavItem {
   href: string;
@@ -27,6 +29,37 @@ export interface NavItem {
   supervisorOnly?: boolean;
   /** Active only on this exact address, not on the pages under it. */
   exact?: boolean;
+  /** Other pages that belong to this item (e.g. each list under Lists). */
+  activeAlso?: string[];
+}
+
+export type ListIcon =
+  | 'employeeTypes'
+  | 'siteWorkTypes'
+  | 'machineCategories'
+  | 'supplierTypes'
+  | 'materials'
+  | 'contractTypes';
+
+/** The lookup lists, reached from the Master data page instead of the menu (owner, 2026-11-29). */
+export const LISTS: { href: string; label: string; icon: ListIcon }[] = [
+  { href: '/admin/employee-types', label: t.nav.employeeTypes, icon: 'employeeTypes' },
+  { href: '/admin/site-work-types', label: t.nav.siteWorkTypes, icon: 'siteWorkTypes' },
+  { href: '/admin/machine-categories', label: t.nav.machineCategories, icon: 'machineCategories' },
+  { href: '/admin/supplier-types', label: t.nav.supplierTypes, icon: 'supplierTypes' },
+  { href: '/admin/materials', label: t.nav.materials, icon: 'materials' },
+  { href: '/admin/contract-types', label: t.nav.contractTypes, icon: 'contractTypes' },
+];
+
+export const LISTS_HREF = '/admin/master-data';
+
+const under = (pathname: string, href: string) =>
+  pathname === href || pathname.startsWith(`${href}/`);
+
+/** Whether a menu item is the current page (or owns it). */
+export function isNavItemActive(item: NavItem, pathname: string): boolean {
+  if (pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`))) return true;
+  return (item.activeAlso ?? []).some((h) => under(pathname, h));
 }
 
 export interface NavSection {
@@ -57,6 +90,7 @@ export const NAV: NavSection[] = [
       { href: '/attendance', label: t.nav.attendance, icon: 'attendance', roles: ['ADMIN'] },
       { href: '/deliveries', label: t.nav.deliveries, icon: 'deliveries', roles: ['ADMIN'] },
       { href: '/machines', label: t.nav.machines, icon: 'machines', roles: ['ADMIN'] },
+      { href: '/documents', label: t.nav.documents, icon: 'documents', roles: ['ADMIN'] },
     ],
   },
   {
@@ -80,40 +114,17 @@ export const NAV: NavSection[] = [
       { href: '/admin/users', label: t.nav.users, icon: 'users', roles: ['ADMIN'] },
       { href: '/admin/security-log', label: t.nav.securityLog, icon: 'security', roles: ['ADMIN'] },
       {
-        href: '/admin/employee-types',
-        label: t.nav.employeeTypes,
-        icon: 'types',
+        href: '/admin/company-profile',
+        label: t.nav.companyProfile,
+        icon: 'documents',
         roles: ['ADMIN'],
       },
       {
-        href: '/admin/site-work-types',
-        label: t.nav.siteWorkTypes,
-        icon: 'types',
+        href: LISTS_HREF,
+        label: t.nav.lists,
+        icon: 'lists',
         roles: ['ADMIN'],
-      },
-      {
-        href: '/admin/machine-categories',
-        label: t.nav.machineCategories,
-        icon: 'types',
-        roles: ['ADMIN'],
-      },
-      {
-        href: '/admin/supplier-types',
-        label: t.nav.supplierTypes,
-        icon: 'types',
-        roles: ['ADMIN'],
-      },
-      {
-        href: '/admin/materials',
-        label: t.nav.materials,
-        icon: 'types',
-        roles: ['ADMIN'],
-      },
-      {
-        href: '/admin/contract-types',
-        label: t.nav.contractTypes,
-        icon: 'types',
-        roles: ['ADMIN'],
+        activeAlso: LISTS.map((l) => l.href),
       },
     ],
   },
@@ -141,6 +152,13 @@ const EXTRA_TITLES: Record<string, string> = {
 
 /** Breadcrumb for the current path: Home › <page>. */
 export function breadcrumbFor(pathname: string): { label: string; href?: string }[] {
+  const list = LISTS.find((l) => under(pathname, l.href));
+  if (list)
+    return [
+      { label: t.nav.home, href: '/dashboard' },
+      { label: t.nav.lists, href: LISTS_HREF },
+      { label: list.label },
+    ];
   const items = NAV.flatMap((s) => s.items);
   const match = items
     .filter((i) => pathname === i.href || pathname.startsWith(`${i.href}/`))

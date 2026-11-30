@@ -98,6 +98,7 @@ commit, and Claude adds an entry to `cicd/RELEASE-QUEUE.md`.
 | `payroll`           | Pay runs, wage payments, advances (money: always L)                    |
 | `suppliers`         | Suppliers, deliveries, supplier payments (money: always L)             |
 | `client-portal`     | Portal sign-ins, `/portal`, client payment requests (money: always L)  |
+| `documents`         | Proposals, quotations, invoices, letterhead, PDFs (money: always L)    |
 
 New module: add a skill in `.claude/skills/<module>/` (SKILL.md, live-tests.md, "Open work")
 and a row in this table.

@@ -8,9 +8,11 @@ import PaymentsOutlined from '@mui/icons-material/PaymentsOutlined';
 import RequestQuoteOutlined from '@mui/icons-material/RequestQuoteOutlined';
 import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
 import CategoryOutlined from '@mui/icons-material/CategoryOutlined';
+import ListAltOutlined from '@mui/icons-material/ListAltOutlined';
 import HandshakeOutlined from '@mui/icons-material/HandshakeOutlined';
 import HomeWorkOutlined from '@mui/icons-material/HomeWorkOutlined';
 import PrecisionManufacturingOutlined from '@mui/icons-material/PrecisionManufacturingOutlined';
+import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
 import DashboardOutlined from '@mui/icons-material/DashboardOutlined';
 import DarkModeOutlined from '@mui/icons-material/DarkModeOutlined';
 import LightModeOutlined from '@mui/icons-material/LightModeOutlined';
@@ -47,7 +49,13 @@ import { usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { useThemeMode } from '@/components/ThemeModeProvider';
 import { ROLE_LABELS, type Role } from '@/lib/auth/roles';
-import { breadcrumbFor, navForRole, type NavIcon, type NavSection } from '@/lib/nav';
+import {
+  breadcrumbFor,
+  isNavItemActive,
+  navForRole,
+  type NavIcon,
+  type NavSection,
+} from '@/lib/nav';
 import { t } from '@/lib/strings/en';
 import { SIDEBAR_COOKIE } from '@/lib/ui-prefs';
 import {
@@ -69,9 +77,11 @@ const ICONS: Record<NavIcon, ReactNode> = {
   payroll: <PaymentsOutlined fontSize="small" />,
   suppliers: <StorefrontOutlined fontSize="small" />,
   deliveries: <LocalShippingOutlined fontSize="small" />,
+  documents: <DescriptionOutlined fontSize="small" />,
   requests: <RequestQuoteOutlined fontSize="small" />,
   security: <ShieldOutlined fontSize="small" />,
   types: <CategoryOutlined fontSize="small" />,
+  lists: <ListAltOutlined fontSize="small" />,
   mySites: <AssignmentOutlined fontSize="small" />,
 };
 
@@ -199,8 +209,7 @@ export function AppShell({
             ) : null}
             <List disablePadding sx={{ display: 'grid', gap: 0.25 }}>
               {section.items.map((item) => {
-                const active =
-                  pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`));
+                const active = isNavItemActive(item, pathname);
                 const button = (
                   <ListItemButton
                     component={Link}

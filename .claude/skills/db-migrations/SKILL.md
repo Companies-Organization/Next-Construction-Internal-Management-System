@@ -36,7 +36,9 @@ PostgreSQL 16 with TypeORM 1.1. `synchronize` is off; every schema change is a m
   scales (`numeric(12,3)`, `numeric(3,2)`). Read as text (`::text`), handled as strings.
 - Enums: Postgres enums named after the column; values match the `src/lib/*` constant arrays.
 - Document numbers come from DB sequences, formatted in `src/lib/*` (`formatPayRunNo`,
-  `formatDeliveryNo`, ...). Never `MAX()+1`.
+  `formatDeliveryNo`, `formatDocumentNo`, ...). Never `MAX()+1`. `AddDocuments` (2026-11-28) added
+  `proposal_no_seq`, `quotation_no_seq` and `invoice_no_seq` by hand (the generator does not emit
+  sequences).
 - Business rules that must hold under concurrency go in the DB: `@Check`, `@Exclusion`,
   partial unique indexes (e.g. no overlapping assignments, no overlapping pay runs).
 

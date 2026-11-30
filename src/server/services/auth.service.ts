@@ -105,7 +105,12 @@ export type SignInOutcome =
       ok: false;
       reason: 'invalid' | 'disabled' | 'locked' | 'rate_limited';
       retryAfterMinutes?: number;
-    };
+    }
+  /** The right password on the other group's sign-in page (no session was made). */
+  | { ok: false; reason: 'wrong_portal'; audience: SignInAudience };
+
+/** Which sign-in page was used: staff (`/login`) or clients (`/portal/login`). */
+export type SignInAudience = 'staff' | 'client';
 
 /**
  * The whole sign-in: rate limits (per IP and per account, kept in the database),
@@ -118,6 +123,8 @@ export async function signIn(
   password: string,
   client: ClientInfo,
   settings: TokenSettings,
+  /** The page used; without one (the API) any role may sign in. */
+  audience?: SignInAudience,
 ): Promise<SignInOutcome> {
   const id = identifier.trim().toLowerCase();
   const ip = client.ip ?? 'unknown';
@@ -141,6 +148,21 @@ export async function signIn(
   }
   const outcome = await login(ds, id, password, ip);
   if (!outcome.ok) return outcome;
+  if (audience && (outcome.user.role === 'CLIENT') !== (audience === 'client')) {
+    // Checked only after the password, so it tells nothing to someone guessing.
+    const { user } = outcome;
+    await recordAudit(
+      ds.manager,
+      { id: user.id, fullName: user.fullName, ip },
+      {
+        entityType: 'User',
+        entityId: user.id,
+        action: 'LOGIN_FAILED',
+        newValue: { reason: 'wrong_portal', page: audience },
+      },
+    );
+    return { ok: false, reason: 'wrong_portal', audience };
+  }
   const pair = await issueSession(ds, outcome.user, client, settings, (em) =>
     recordSignIn(em, outcome.user, ip),
   );
@@ -168,6 +190,11 @@ export function signInError(o: Exclude<SignInOutcome, { ok: true }>): {
   message: string;
   status: number;
 } {
+  if (o.reason === 'wrong_portal')
+    return {
+      message: o.audience === 'staff' ? t.auth.wrongPortalOnStaff : t.auth.wrongPortalOnClient,
+      status: 403,
+    };
   if (o.reason === 'rate_limited') return { message: t.auth.rateLimited, status: 429 };
   if (o.reason === 'locked')
     return { message: t.auth.locked(o.retryAfterMinutes ?? 15), status: 423 };

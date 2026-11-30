@@ -24,6 +24,7 @@ import { FormDialog } from '@/components/form/FormDialog';
 import { formatDateTime } from '@/lib/format';
 import { t } from '@/lib/strings/en';
 import { createPortalUserSchema, type CreatePortalUserInput } from '@/lib/validation/portal-user';
+import { CLIENT_SIGN_IN } from '@/lib/auth/sign-in-paths';
 import type { PortalUserRow } from '@/server/services/portal-user.service';
 import {
   createPortalUserAction,
@@ -288,7 +289,7 @@ function printSheet(c: Shown, address: string): void {
 
 function CredentialsDialog({ creds, onClose }: { creds: Shown; onClose: () => void }) {
   const notify = useNotify();
-  const address = `${window.location.origin}/login`;
+  const address = `${window.location.origin}${CLIENT_SIGN_IN}`;
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);

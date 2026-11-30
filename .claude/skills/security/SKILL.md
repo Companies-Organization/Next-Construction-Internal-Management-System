@@ -82,7 +82,8 @@ outside its allow-lists admits CLIENT or SITE_SUPERVISOR. Other roles are backlo
 
 ## Headers and data
 
-- `src/server/http/security-headers.ts`, applied in `src/proxy.ts`: CSP with a script nonce
+- `src/server/http/security-headers.ts`, applied in `src/proxy.ts`: `frame-src blob:` only (the
+  document PDF viewer, 2026-11-29); `frame-ancestors 'none'` and `object-src 'none'` stay. CSP with a script nonce
   and `'strict-dynamic'` in production; dev allows `'unsafe-inline' 'unsafe-eval'` (HMR has no
   nonce); styles use `'unsafe-inline'` (MUI). COOP, CORP and HSTS are production-only (COOP
   caused a dev reload loop).
@@ -92,7 +93,17 @@ outside its allow-lists admits CLIENT or SITE_SUPERVISOR. Other roles are backlo
   `src/server/storage/sniff.ts` (never trust the file name or browser type), served by
   `src/app/api/files/[id]` to signed-in users only. ADMIN: any file. CLIENT: files tied to their
   client (`clientCanReadFile`). SITE_SUPERVISOR: progress photos of their sites and their own fresh
-  uploads (`supervisorCanReadFile`); uploads `PROGRESS_PHOTO` only. Anything else is 404.
+  uploads (`supervisorCanReadFile`); uploads `PROGRESS_PHOTO` only. Anything else is 404. `LETTERHEAD_LOGO` (PNG/JPEG, 2 MB) is
+  ADMIN-only (2026-11-28).
+- PDFs: `src/app/api/documents/[id]/pdf` through the `api()` wrapper, ADMIN only (401 without a
+  token, 403 for other roles); the browser fetches it with `apiFetch` (see `documents`).
+- Storage (2026-11-29): `STORAGE_DRIVER=local|s3` (`src/server/storage/storage.ts`). S3 is a private
+  AWS bucket (`https://<bucket>.s3.<region>.amazonaws.com/<key>`), each request signed by `aws4fetch`
+  for the bucket's region; no public bucket URLs. Use an IAM user limited to Get/Put/DeleteObject on
+  `<bucket>/*` plus ListBucket on the bucket (without it S3 answers a missing file with 403, not 404). Keys must match `YYYY/MM/<uuid>.<ext>`-style paths or are refused before any request.
+  S3 error messages carry only the HTTP status. `S3_SECRET_ACCESS_KEY` is tainted. A missing object is
+  `MissingFileError`, which `loadFile` turns into a quiet 404. (Cloudflare R2 was tried first and
+  dropped the same day for AWS.)
 - Passwords: argon2 (`src/server/auth/password.ts`).
 
 ## Audit

@@ -2,6 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { refreshSession } from '@/lib/http/api-fetch';
+import { signInPathFor } from '@/lib/auth/sign-in-paths';
 
 /** Refresh a little before the 15-minute access token runs out. */
 const EVERY_MS = 12 * 60_000;
@@ -36,7 +37,7 @@ export function SessionKeeper() {
         }
       } else {
         const next = `${location.pathname}${location.search}`;
-        router.replace(`/login?next=${encodeURIComponent(next)}`);
+        router.replace(`${signInPathFor(location.pathname)}?next=${encodeURIComponent(next)}`);
       }
     };
     // A page load does not renew the token, so check straight away. Only real

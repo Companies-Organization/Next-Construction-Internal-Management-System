@@ -12,7 +12,7 @@ import { expiredTokenAction } from '@/server/http/session-gate';
  * Real authorisation (active user, token version, role, session) happens again in every
  * page, server action and route handler via requireRole / requirePageRole.
  */
-const PUBLIC_PAGES = ['/login'];
+const PUBLIC_PAGES = ['/login', '/portal/login'];
 const dev = process.env.NODE_ENV !== 'production';
 
 /** The only pages a user who must change their password may open (staff and portal). */

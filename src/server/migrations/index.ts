@@ -1,3 +1,4 @@
+import { AddDocuments1795885748048 } from './1795885748048-AddDocuments';
 import { AddSitePlanAndProgress1795863300387 } from './1795863300387-AddSitePlanAndProgress';
 import { AddClientPortal1795846150676 } from './1795846150676-AddClientPortal';
 import { AddClientRole1795846150675 } from './1795846150675-AddClientRole';
@@ -26,4 +27,5 @@ export const migrations = [
   AddClientRole1795846150675,
   AddClientPortal1795846150676,
   AddSitePlanAndProgress1795863300387,
+  AddDocuments1795885748048,
 ];

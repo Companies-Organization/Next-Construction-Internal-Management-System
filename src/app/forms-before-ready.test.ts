@@ -9,6 +9,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { ChangePasswordForm } from './(app)/account/password/ChangePasswordForm';
 import { ClientForm } from './(app)/clients/ClientForm';
+import { CompanyProfileForm } from './(app)/admin/company-profile/CompanyProfileForm';
+import { DocumentForm } from './(app)/documents/DocumentForm';
 import { EmployeeForm } from './(app)/employees/EmployeeForm';
 import { MachineForm } from './(app)/machines/MachineForm';
 import { SiteForm } from './(app)/sites/SiteForm';
@@ -32,7 +34,9 @@ vi.mock('react-hook-form', async (importOriginal) => {
 vi.mock('next/navigation', () => ({ useRouter: () => ({}) }));
 vi.mock('./(auth)/actions', () => ({}));
 vi.mock('./(app)/account/password/actions', () => ({}));
+vi.mock('./(app)/admin/company-profile/actions', () => ({}));
 vi.mock('./(app)/clients/actions', () => ({}));
+vi.mock('./(app)/documents/actions', () => ({}));
 vi.mock('./(app)/employees/actions', () => ({}));
 vi.mock('./(app)/machines/actions', () => ({}));
 vi.mock('./(app)/sites/actions', () => ({}));
@@ -41,6 +45,7 @@ vi.mock('@/components/feedback/NotifyProvider', () => ({ useNotify: () => ({}) }
 vi.mock('@/components/feedback/ConfirmProvider', () => ({ useConfirm: () => vi.fn() }));
 
 const one = [{ value: '11111111-1111-4111-8111-111111111111', label: 'One' }];
+const documentOptions = { clients: [], sites: [], defaultTerms: null };
 
 /** Every page form, as it is first shown for a new record. */
 const forms: [string, ComponentType<never>, object][] = [
@@ -63,6 +68,8 @@ const forms: [string, ComponentType<never>, object][] = [
     { machine: null, options: { categories: one, sites: [], allSites: [], employees: [] } },
   ],
   ['supplier', SupplierForm, { supplier: null, types: one, knownCities: [] }],
+  ['document', DocumentForm, { type: 'QUOTATION', doc: null, options: documentOptions }],
+  ['company profile', CompanyProfileForm, { profile: null }],
 ];
 
 const render = (Form: ComponentType<never>, props: object) =>
@@ -113,6 +120,16 @@ const editForms: [string, ComponentType<never>, object][] = [
     { machine: record, options: { categories: one, sites: [], allSites: [], employees: [] } },
   ],
   ['supplier', SupplierForm, { supplier: record, types: one, knownCities: [] }],
+  [
+    'document',
+    DocumentForm,
+    {
+      type: 'QUOTATION',
+      doc: { ...record, type: 'QUOTATION', lines: [] },
+      options: documentOptions,
+    },
+  ],
+  ['company profile', CompanyProfileForm, { profile: { name: 'Next', phones: [] } }],
 ];
 
 describe.each(editForms)('%s edit form', (_name, Form, props) => {

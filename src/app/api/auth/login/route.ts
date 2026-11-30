@@ -32,9 +32,10 @@ export const POST = api(
         { error: e.message },
         {
           status: e.status,
-          headers: outcome.retryAfterMinutes
-            ? { 'Retry-After': String(outcome.retryAfterMinutes * 60) }
-            : undefined,
+          headers:
+            'retryAfterMinutes' in outcome && outcome.retryAfterMinutes
+              ? { 'Retry-After': String(outcome.retryAfterMinutes * 60) }
+              : undefined,
         },
       );
     }

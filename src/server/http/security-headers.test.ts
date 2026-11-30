@@ -15,6 +15,8 @@ describe('CSP', () => {
     expect(csp).not.toMatch(/style-src[^;]*nonce/);
     expect(csp).toContain(`frame-ancestors 'none'`);
     expect(csp).toContain(`object-src 'none'`);
+    // PDFs are shown from blob: URLs the page made itself; nothing else may be framed.
+    expect(csp).toContain('frame-src blob:;');
     expect(csp).toContain('upgrade-insecure-requests');
     expect(csp).not.toContain('unsafe-eval');
     expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/);

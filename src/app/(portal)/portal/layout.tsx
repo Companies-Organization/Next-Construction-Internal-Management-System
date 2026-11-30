@@ -5,7 +5,7 @@ import { SIDEBAR_COOKIE } from '@/lib/ui-prefs';
 import { requirePageClient } from '@/server/auth/require-role';
 import { getDataSource } from '@/server/db/data-source';
 import { getPortalClientName, listPortalSites } from '@/server/services/portal.service';
-import { logoutAction } from '@/app/(auth)/actions';
+import { portalLogoutAction } from '@/app/(auth)/actions';
 
 /** Everything under /portal needs a signed-in client; staff get "No access". */
 export default async function PortalLayout({ children }: { children: ReactNode }) {
@@ -26,7 +26,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
       clientName={clientName}
       sites={sites.map((s) => ({ id: s.id, name: s.name }))}
       initialCollapsed={collapsed}
-      logoutAction={logoutAction}
+      logoutAction={portalLogoutAction}
     >
       {children}
     </PortalShell>

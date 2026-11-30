@@ -205,6 +205,24 @@ export async function siteOutstanding(em: EntityManager, siteId: string): Promis
   return subMoney(sumMoney([rows[0].v, await variationsTotal(em, siteId)]), received);
 }
 
+/** Live money figures of a site (contract + extra work, payments received), or null if gone. */
+export async function siteMoney(
+  db: DataSource | EntityManager,
+  siteId: string,
+): Promise<SiteTotals | null> {
+  const em = 'manager' in db ? db.manager : db;
+  const rows = (await em.query(
+    `SELECT "contractValue"::text AS v, budget::text AS budget FROM sites WHERE id = $1 AND "deletedAt" IS NULL`,
+    [siteId],
+  )) as { v: string; budget: string | null }[];
+  if (!rows[0]) return null;
+  const [variations, paid] = await Promise.all([
+    variationsTotal(em, siteId),
+    paidBy(em, 'siteId', [siteId]),
+  ]);
+  return siteTotals(rows[0].v, variations, paid.get(siteId) ?? '0', rows[0].budget);
+}
+
 function planText(
   stages: { name: string; basis: StageBasis; percent: string | null; amount: string }[],
 ): string {
@@ -852,12 +870,13 @@ export async function deleteSite(ds: DataSource, id: string, actor: Actor): Prom
             + (SELECT count(*) FROM site_assignments WHERE "siteId" = $1)
             + (SELECT count(*) FROM deliveries WHERE "siteId" = $1)
             + (SELECT count(*) FROM site_plan_tasks WHERE "siteId" = $1 AND "deletedAt" IS NULL)
-            + (SELECT count(*) FROM site_daily_progress WHERE "siteId" = $1 AND "deletedAt" IS NULL) AS n`,
+            + (SELECT count(*) FROM site_daily_progress WHERE "siteId" = $1 AND "deletedAt" IS NULL)
+            + (SELECT count(*) FROM documents WHERE "siteId" = $1 AND status <> 'DRAFT' AND "deletedAt" IS NULL) AS n`,
       [id],
     )) as [{ n: string }];
     if (Number(n) > 0)
       throw new AppError(
-        'This site has payments, extra work, machine movements, worker assignments, deliveries, work plan or daily progress recorded. Set its status to "Cancelled" instead of deleting.',
+        'This site has payments, extra work, machine movements, worker assignments, deliveries, work plan, daily progress or issued documents recorded. Set its status to "Cancelled" instead of deleting.',
       );
     await em.getRepository(Site).softDelete(id);
     await recordAudit(em, actor, {

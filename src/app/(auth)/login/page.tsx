@@ -5,9 +5,10 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import { LinkButton } from '@/components/LinkButton';
 import { BrandMark } from '@/components/layout/BrandMark';
 import { t } from '@/lib/strings/en';
-import { postLoginPath } from '@/server/auth/redirect';
+import { CLIENT_SIGN_IN, postLoginPath } from '@/server/auth/redirect';
 import { getSession } from '@/server/auth/session';
 import { LoginForm } from './LoginForm';
 
@@ -52,6 +53,11 @@ export default async function LoginPage({
               {t.auth.welcome}
             </Typography>
             <LoginForm next={next} />
+            <Box sx={{ mt: 3, textAlign: 'center' }}>
+              <LinkButton href={CLIENT_SIGN_IN} variant="text">
+                {t.auth.toClientPage}
+              </LinkButton>
+            </Box>
           </Box>
         </Box>
         <Typography variant="body2" color="text.secondary" align="center" sx={{ mt: 4 }}>

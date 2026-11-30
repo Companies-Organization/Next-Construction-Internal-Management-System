@@ -11,9 +11,16 @@ import { FormPasswordField, FormTextField } from '@/components/form/fields';
 import { useHydrated } from '@/components/form/use-hydrated';
 import { t } from '@/lib/strings/en';
 import { loginSchema, type LoginInput } from '@/lib/validation/auth';
-import { loginAction } from '../actions';
+import { loginAction, portalLoginAction } from '../actions';
 
-export function LoginForm({ next }: { next?: string }) {
+/** The sign-in form; `client` is the portal's page (clients only), `staff` the app's. */
+export function LoginForm({
+  next,
+  audience = 'staff',
+}: {
+  next?: string;
+  audience?: 'staff' | 'client';
+}) {
   const router = useRouter();
   const ready = useHydrated();
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +32,7 @@ export function LoginForm({ next }: { next?: string }) {
 
   const onSubmit = handleSubmit(async (values) => {
     setError(null);
-    const res = await loginAction(values);
+    const res = await (audience === 'client' ? portalLoginAction : loginAction)(values);
     if (!res.ok) {
       setError(res.error);
       return;
@@ -58,7 +65,7 @@ export function LoginForm({ next }: { next?: string }) {
           autoComplete="current-password"
         />
         <Typography variant="body2" color="text.secondary">
-          {t.auth.forgotHint}
+          {audience === 'client' ? t.auth.portal.forgotHint : t.auth.forgotHint}
         </Typography>
         <Button
           type="submit"

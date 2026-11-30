@@ -35,8 +35,8 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
   compress: true,
-  // TypeORM and pg must run as plain Node modules, not be bundled.
-  serverExternalPackages: ['typeorm', 'pg', '@node-rs/argon2'],
+  // TypeORM, pg and the PDF library must run as plain Node modules, not be bundled.
+  serverExternalPackages: ['typeorm', 'pg', '@node-rs/argon2', '@react-pdf/renderer'],
   // Version-skew protection across deploys (set DEPLOYMENT_ID, e.g. the git commit, at build time).
   deploymentId: process.env.DEPLOYMENT_ID || undefined,
   // Never ship browser source maps to production.

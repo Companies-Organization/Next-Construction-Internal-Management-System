@@ -1,10 +1,11 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { DataSource } from 'typeorm';
-import { PURPOSE_RULES, type FilePurpose } from '@/lib/files';
+import { fileTypeKind, PURPOSE_RULES, type FilePurpose } from '@/lib/files';
+import { t } from '@/lib/strings/en';
 import { AppError } from '@/server/auth/errors';
 import { StoredFile } from '@/server/entities';
-import type { StorageDriver } from '@/server/storage/storage';
+import { MissingFileError, type StorageDriver } from '@/server/storage/storage';
 import { sniffMime } from '@/server/storage/sniff';
 import type { Actor } from './types';
 
@@ -44,10 +45,9 @@ export async function saveUpload(
   }
   const mime = sniffMime(input.bytes);
   if (!mime || !rules.mimes.includes(mime)) {
+    const kind = fileTypeKind(rules.mimes);
     throw new AppError(
-      rules.mimes.includes('application/pdf')
-        ? 'Upload a JPG, PNG, WEBP or PDF file.'
-        : 'Upload a JPG, PNG or WEBP image.',
+      kind === 'pdf' ? t.files.typePdf : kind === 'jpgPng' ? t.files.typeJpgPng : t.files.typeImage,
     );
   }
 
@@ -80,7 +80,12 @@ export async function loadFile(
 ): Promise<{ file: StoredFile; bytes: Buffer } | null> {
   const file = await ds.getRepository(StoredFile).findOne({ where: { id } });
   if (!file) return null;
-  return { file, bytes: await store.get(file.storageKey) };
+  try {
+    return { file, bytes: await store.get(file.storageKey) };
+  } catch (err) {
+    if (err instanceof MissingFileError) return null;
+    throw err;
+  }
 }
 
 /** Throws unless every id is an existing file uploaded for the given purpose. */

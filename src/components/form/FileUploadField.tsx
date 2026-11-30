@@ -10,9 +10,12 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { useId, useRef, useState } from 'react';
 import { Controller, type Control, type FieldPath, type FieldValues } from 'react-hook-form';
-import { fileUrl, PURPOSE_RULES, type FilePurpose } from '@/lib/files';
+import { fileTypeKind, fileUrl, PURPOSE_RULES, type FilePurpose } from '@/lib/files';
 import { t } from '@/lib/strings/en';
 import { FieldShell } from './FieldShell';
+
+const TYPE_MESSAGE = { pdf: t.files.typePdf, image: t.files.typeImage, jpgPng: t.files.typeJpgPng };
+const HINT = { pdf: t.files.hintPdf, image: t.files.hintImage, jpgPng: t.files.hintLogo };
 
 interface Props<T extends FieldValues> {
   control: Control<T>;
@@ -50,7 +53,7 @@ export function FileUploadField<T extends FieldValues>({
         const upload = async (file: File) => {
           setError(null);
           if (!rules.mimes.includes(file.type as never)) {
-            setError(rules.mimes.includes('application/pdf') ? t.files.typePdf : t.files.typeImage);
+            setError(TYPE_MESSAGE[fileTypeKind(rules.mimes)]);
             return;
           }
           if (file.size > rules.maxBytes) {
@@ -163,7 +166,7 @@ export function FileUploadField<T extends FieldValues>({
                   ) : null}
                 </Box>
                 <Typography variant="caption" color="text.secondary">
-                  {rules.mimes.includes('application/pdf') ? t.files.hintPdf : t.files.hintImage}
+                  {HINT[fileTypeKind(rules.mimes)]}
                 </Typography>
               </Box>
             </Box>
