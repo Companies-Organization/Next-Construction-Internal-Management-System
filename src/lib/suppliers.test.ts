@@ -7,6 +7,7 @@ import {
   formatSupplierNo,
   formatSupplierPaymentNo,
   lineAmount,
+  oldestBillsFirst,
 } from './suppliers';
 
 describe('supplier maths', () => {
@@ -38,5 +39,22 @@ describe('supplier maths', () => {
     expect(formatSupplierPaymentNo(7)).toBe('SPAY-00007');
     expect(formatQty('2.500')).toBe('2.5');
     expect(formatQty('3.000')).toBe('3');
+  });
+});
+
+describe('oldestBillsFirst', () => {
+  it('orders deliveries and hires by date (hire = start date), then number', () => {
+    const bills = [
+      { kind: 'HIRE' as const, date: '2026-11-02', no: 'HIRE-00001' },
+      { kind: 'DELIVERY' as const, date: '2026-11-03', no: 'DEL-00001' },
+      { kind: 'HIRE' as const, date: '2026-11-01', no: 'HIRE-00002' },
+      { kind: 'DELIVERY' as const, date: '2026-11-02', no: 'DEL-00002' },
+    ];
+    expect(oldestBillsFirst(bills).map((b) => b.no)).toEqual([
+      'HIRE-00002',
+      'DEL-00002',
+      'HIRE-00001',
+      'DEL-00001',
+    ]);
   });
 });

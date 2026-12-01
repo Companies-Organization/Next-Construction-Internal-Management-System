@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js';
 import { z } from 'zod';
 import { LOCATION_TYPES, MACHINE_STATUSES, MAINTENANCE_TYPES, METER_UNITS } from '@/lib/machines';
 import {
@@ -35,6 +36,9 @@ const machineFields = {
 
   purchaseDate: optionalDate,
   purchasePrice: optionalMoney,
+  /** Charge the full purchase price to a site (shows as Machine purchase in its costs). */
+  chargeToSite: z.boolean().default(false),
+  chargeSiteId: uuidOrNull,
   purchasedFrom: optionalText(120),
   purchaseLocation: optionalText(120),
   warrantyUntil: optionalDate,
@@ -56,10 +60,18 @@ function rules(v: Fields, ctx: z.RefinementCtx): void {
   if (v.purchaseDate && v.warrantyUntil && v.warrantyUntil < v.purchaseDate)
     add('warrantyUntil', 'Cannot be before the purchase date');
   if (v.meterUnit === 'NONE' && v.meterReading) add('meterReading', 'Choose hours or km first');
+  if (v.chargeToSite) {
+    if (!v.chargeSiteId) add('chargeSiteId', 'Choose the site');
+    if (!v.purchasePrice || !new Decimal(v.purchasePrice).gt(0))
+      add('purchasePrice', 'Enter the price to charge it to a site');
+  }
 }
 
-const noMeterWithoutUnit = <T extends Fields>(v: T): T =>
-  v.meterUnit === 'NONE' ? { ...v, meterReading: null } : v;
+const cleanUp = <T extends Fields>(v: T): T => ({
+  ...v,
+  meterReading: v.meterUnit === 'NONE' ? null : v.meterReading,
+  chargeSiteId: v.chargeToSite ? v.chargeSiteId : null,
+});
 
 /** New machine: also where it starts and its status. */
 export const createMachineSchema = z
@@ -79,7 +91,7 @@ export const createMachineSchema = z
       ctx.addIssue({ code: 'custom', path: ['startDate'], message: 'Cannot be in the future' });
   })
   .transform((v) => ({
-    ...noMeterWithoutUnit(v),
+    ...cleanUp(v),
     siteId: v.locationType === 'SITE' ? v.siteId : null,
   }));
 export type CreateMachineInput = z.input<typeof createMachineSchema>;
@@ -89,7 +101,7 @@ export type CreateMachineData = z.output<typeof createMachineSchema>;
 export const updateMachineSchema = z
   .object({ id: z.uuid(), ...machineFields })
   .superRefine(rules)
-  .transform(noMeterWithoutUnit);
+  .transform(cleanUp);
 export type UpdateMachineInput = z.input<typeof updateMachineSchema>;
 export type UpdateMachineData = z.output<typeof updateMachineSchema>;
 

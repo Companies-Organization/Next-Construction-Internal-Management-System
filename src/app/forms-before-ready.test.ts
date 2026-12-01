@@ -65,7 +65,10 @@ const forms: [string, ComponentType<never>, object][] = [
   [
     'machine',
     MachineForm,
-    { machine: null, options: { categories: one, sites: [], allSites: [], employees: [] } },
+    {
+      machine: null,
+      options: { categories: one, sites: [], allSites: [], chargeSites: [], employees: [] },
+    },
   ],
   ['supplier', SupplierForm, { supplier: null, types: one, knownCities: [] }],
   ['document', DocumentForm, { type: 'QUOTATION', doc: null, options: documentOptions }],
@@ -117,7 +120,10 @@ const editForms: [string, ComponentType<never>, object][] = [
   [
     'machine',
     MachineForm,
-    { machine: record, options: { categories: one, sites: [], allSites: [], employees: [] } },
+    {
+      machine: record,
+      options: { categories: one, sites: [], allSites: [], chargeSites: [], employees: [] },
+    },
   ],
   ['supplier', SupplierForm, { supplier: record, types: one, knownCities: [] }],
   [

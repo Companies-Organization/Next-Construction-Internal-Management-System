@@ -869,6 +869,8 @@ export async function deleteSite(ds: DataSource, id: string, actor: Actor): Prom
             + (SELECT count(*) FROM machine_movements WHERE "fromSiteId" = $1 OR "toSiteId" = $1)
             + (SELECT count(*) FROM site_assignments WHERE "siteId" = $1)
             + (SELECT count(*) FROM deliveries WHERE "siteId" = $1)
+            + (SELECT count(*) FROM machine_hires WHERE "siteId" = $1)
+            + (SELECT count(*) FROM machines WHERE "chargeSiteId" = $1 AND "deletedAt" IS NULL)
             + (SELECT count(*) FROM site_plan_tasks WHERE "siteId" = $1 AND "deletedAt" IS NULL)
             + (SELECT count(*) FROM site_daily_progress WHERE "siteId" = $1 AND "deletedAt" IS NULL)
             + (SELECT count(*) FROM documents WHERE "siteId" = $1 AND status <> 'DRAFT' AND "deletedAt" IS NULL) AS n`,
@@ -876,7 +878,7 @@ export async function deleteSite(ds: DataSource, id: string, actor: Actor): Prom
     )) as [{ n: string }];
     if (Number(n) > 0)
       throw new AppError(
-        'This site has payments, extra work, machine movements, worker assignments, deliveries, work plan, daily progress or issued documents recorded. Set its status to "Cancelled" instead of deleting.',
+        'This site has payments, extra work, machine movements, worker assignments, deliveries, rented machines, machines charged to it, work plan, daily progress or issued documents recorded. Set its status to "Cancelled" instead of deleting.',
       );
     await em.getRepository(Site).softDelete(id);
     await recordAudit(em, actor, {

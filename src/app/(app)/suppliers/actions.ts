@@ -146,6 +146,9 @@ export async function recordSupplierPaymentAction(
     const actor = await actorFor(ROLES);
     const res = await sup.recordSupplierPayment(await getDataSource(), input, actor);
     revalidatePath(`/suppliers/${input.supplierId}`);
+    revalidatePath('/machine-hires/[id]', 'page');
+    revalidatePath('/sites/[id]', 'page');
+    revalidatePath('/dashboard');
     return res;
   });
 }
@@ -154,6 +157,9 @@ export async function voidSupplierPaymentAction(raw: unknown): Promise<ActionRes
   return runAction(reasonSchema, raw, async ({ id, reason }) => {
     const actor = await actorFor(ROLES);
     await sup.voidSupplierPayment(await getDataSource(), id, reason, actor);
+    revalidatePath('/machine-hires/[id]', 'page');
+    revalidatePath('/sites/[id]', 'page');
+    revalidatePath('/dashboard');
     return undefined;
   });
 }

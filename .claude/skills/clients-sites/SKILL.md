@@ -64,6 +64,10 @@ Rules verified in code on 2026-11-26. Product decisions from 2026-11-25.
 - Profit = total due − total cost. Cash = received − paid out (wages share, supplier
   allocations, repairs counted as paid).
 
+- **Machine hire** (hire charges so far, voided = 0) and **Machine purchase** (charged machine
+  prices) are site cost lines since 2026-11-30, in the budget, profit, the site report and cash
+  (paid out = hire allocations paid + charged purchase prices). See `machinery`.
+
 ## Dashboard
 
 `getDashboard` runs independent queries in parallel: site counts, workers assigned/present

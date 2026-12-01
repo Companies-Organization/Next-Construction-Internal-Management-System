@@ -25,7 +25,9 @@ const report = (budget: string | null, budgetUsedPercent: number | null) =>
       materials: '63100.00',
       transport: '3000.00',
       repairs: '10000.00',
-      total: '95225.00',
+      machineHire: '30000.00',
+      machinePurchase: '500000.00',
+      total: '625225.00',
       budget,
       budgetUsedPercent,
       profit: '904775.00',
@@ -63,6 +65,30 @@ const report = (budget: string | null, budgetUsedPercent: number | null) =>
         method: 'CASH',
         amount: '100000.00',
         status: 'RECORDED',
+      },
+    ],
+    hires: [
+      {
+        hireNo: 'HIRE-00001',
+        supplierName: 'Test rentals',
+        machineDescription: 'Excavator',
+        fromDate: '2026-11-10',
+        returnedOn: null,
+        rateType: 'PER_DAY',
+        rate: '2500.00',
+        daysUsed: 12,
+        charge: '30000.00',
+        paid: '10000.00',
+        owed: '20000.00',
+        status: 'RECORDED',
+      },
+    ],
+    purchases: [
+      {
+        machineNo: 'MCH-0002',
+        machineName: 'Roller',
+        purchaseDate: '2026-11-12',
+        price: '500000.00',
       },
     ],
     repairs: [
@@ -132,6 +158,8 @@ describe('site report', () => {
       Materials: ['Transport charge', 'Total', 'Balance'],
       'Client payments': ['Amount'],
       Repairs: ['Amount'],
+      'Machine hire': ['Rate', 'Cost so far', 'Paid', 'Owed'],
+      'Machine purchase': ['Price'],
     });
     expect(sheet(wb, 'Materials').getCell('H2').numFmt).toBe(MONEY);
   });
@@ -158,7 +186,9 @@ describe('site report', () => {
         ['Materials', 63100],
         ['Transport', 3000],
         ['Machine repairs', 10000],
-        ['Total cost', 95225],
+        ['Machine hire', 30000],
+        ['Machine purchase', 500000],
+        ['Total cost', 625225],
         ['Estimated profit', 904775],
         ['Cash position', -23000],
       ],
@@ -172,6 +202,17 @@ describe('site report', () => {
     expect(numbers('Materials')).toEqual([[3000, 28000, 18000]]);
     expect(numbers('Client payments')).toEqual([[100000]]);
     expect(numbers('Repairs')).toEqual([[5000]]);
+    expect(numbers('Machine hire')).toEqual([[2500, 12, 30000, 10000, 20000]]);
+    expect(numbers('Machine purchase')).toEqual([[500000]]);
+  });
+
+  it('Machine hire and Machine purchase on the summary; Total cost row bold', async () => {
+    const ws = sheet(await build(), 'Summary');
+    const bold: string[] = [];
+    ws.eachRow((row, i) => {
+      if (i > 1 && row.font?.bold) bold.push(String(row.getCell(1).value));
+    });
+    expect(bold).toEqual(['Total cost']);
   });
 
   it('names the file with the date in Sri Lanka', () => {

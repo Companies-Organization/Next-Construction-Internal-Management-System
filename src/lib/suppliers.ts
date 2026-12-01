@@ -36,6 +36,7 @@ export const DEFAULT_SUPPLIER_TYPES = [
   'Timber',
   'Steel',
   'Transport',
+  'Machine hire',
 ];
 
 export const DEFAULT_MATERIALS: { name: string; unit: MaterialUnit }[] = [
@@ -86,4 +87,12 @@ export function allocateOldestFirst(amount: string, balances: string[]): string[
 /** Quantities keep up to 3 decimals (e.g. 2.5 cubes, 12.375 kg) and drop trailing zeros. */
 export function formatQty(q: string): string {
   return D(q).toDecimalPlaces(3).toString();
+}
+
+/** A supplier bill is a delivery or a machine hire. */
+export type BillKind = 'DELIVERY' | 'HIRE';
+
+/** Bills in the order a payment is split: by date (a hire's date is its start), then number. */
+export function oldestBillsFirst<T extends { date: string; no: string }>(bills: T[]): T[] {
+  return [...bills].sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no));
 }

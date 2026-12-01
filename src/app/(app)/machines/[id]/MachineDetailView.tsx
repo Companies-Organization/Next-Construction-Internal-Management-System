@@ -301,6 +301,10 @@ export function MachineDetailView({
                   label: M.fields.purchasePrice,
                   value: m.purchasePrice ? <MoneyText value={m.purchasePrice} /> : null,
                 },
+                {
+                  label: M.charge.chargedTo,
+                  value: m.chargedTo ?? M.charge.none,
+                },
                 { label: M.fields.purchasedFrom, value: m.purchasedFrom },
                 { label: M.fields.purchaseLocation, value: m.purchaseLocation },
                 { label: M.fields.warrantyUntil, value: formatDate(m.warrantyUntil) },

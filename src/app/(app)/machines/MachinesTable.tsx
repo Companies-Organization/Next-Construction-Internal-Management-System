@@ -1,5 +1,4 @@
 'use client';
-import Add from '@mui/icons-material/Add';
 import DeleteOutline from '@mui/icons-material/DeleteOutline';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
@@ -13,8 +12,6 @@ import type { ExportColumn } from '@/components/data-table/export-excel';
 import { useConfirm } from '@/components/feedback/ConfirmProvider';
 import { useNotify } from '@/components/feedback/NotifyProvider';
 import { StatusChip } from '@/components/feedback/StatusChip';
-import { PageHeader } from '@/components/layout/PageHeader';
-import { LinkButton } from '@/components/LinkButton';
 import { MachineThumb } from '@/components/MachineThumb';
 import { MoneyText } from '@/components/MoneyText';
 import { formatDate } from '@/lib/format';
@@ -215,15 +212,6 @@ export function MachinesTable({
 
   return (
     <>
-      <PageHeader
-        title={M.title}
-        subtitle={M.subtitle}
-        actions={
-          <LinkButton href="/machines/new" variant="contained" startIcon={<Add />}>
-            {M.add}
-          </LinkButton>
-        }
-      />
       <DataTable<MachineRow>
         columns={columns}
         fetchPage={listMachinesAction}

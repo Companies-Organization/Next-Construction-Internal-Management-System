@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { requirePageRole } from '@/server/auth/require-role';
 import { getDataSource } from '@/server/db/data-source';
+import { siteHires } from '@/server/services/machine-hire.service';
 import { listMachines } from '@/server/services/machine.service';
 import { siteCosts } from '@/server/services/site-costs.service';
 import { colomboToday } from '@/lib/site-plan';
@@ -19,7 +20,7 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
   const ds = await getDataSource();
-  const [site, history, machines, assignments, employees, costs, planTasks, progress] =
+  const [site, history, machines, assignments, employees, costs, hires, planTasks, progress] =
     await Promise.all([
       getSite(ds, id),
       getSiteHistory(ds, id),
@@ -31,6 +32,7 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
       listSiteAssignments(ds, id),
       assignableEmployees(ds),
       siteCosts(ds, [id]),
+      siteHires(ds, id),
       listPlanTasks(ds, id),
       listProgress(ds, id),
     ]);
@@ -43,6 +45,7 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
       assignments={assignments}
       employees={employees}
       costs={costs.get(id)!}
+      hires={hires}
       planTasks={planTasks}
       progress={progress}
       today={colomboToday()}

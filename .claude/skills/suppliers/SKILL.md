@@ -56,6 +56,13 @@ out for the site (see `clients-sites`). Owed to suppliers = recorded bills − r
 - Paid on a bill ≤ bill total; owed never below zero.
 - Voids leave balances right.
 
+## Machine hire bills (2026-11-30)
+
+A supplier bill is a delivery **or** a machine hire (see `machinery`). `supplier_payment_allocations`
+has `deliveryId` or `hireId` (exactly one). `unpaidBills` returns `kind`, `no`, `date`. "Owed to
+suppliers" (supplier list, supplier page, dashboard) uses one shared SQL piece that includes hires.
+Supplier type "Machine hire" was added by the migration `AddMachineHire1796031629558`.
+
 ## Open work
 
 - Tests for the supplier, driver and delivery schemas in `src/lib/validation/supplier.ts`.

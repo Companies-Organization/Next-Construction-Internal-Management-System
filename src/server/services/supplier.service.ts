@@ -5,6 +5,7 @@ import { formatDate } from '@/lib/format';
 import { formatLkr } from '@/lib/money';
 import type { PhoneLabel } from '@/lib/phone';
 import { cmpMoney, money, subMoney, sumMoney } from '@/lib/site-money';
+import { colomboToday } from '@/lib/site-plan';
 import type { PaymentMethod, PaymentStatus, SiteStatus } from '@/lib/sites';
 import { t } from '@/lib/strings/en';
 import {
@@ -14,6 +15,8 @@ import {
   formatSupplierNo,
   formatSupplierPaymentNo,
   lineAmount,
+  oldestBillsFirst,
+  type BillKind,
   type BillPayStatus,
   type MaterialUnit,
   type SupplierStatus,
@@ -33,6 +36,7 @@ import {
 import { diff, getEntityHistory, recordAudit, type HistoryEntry } from './audit.service';
 import { assertFilesExist } from './file.service';
 import { dateRangeFilter, filterValues, likePattern } from './list-helpers';
+import { billedSql, hireChargeSql, hirePaidSql } from './machine-hire.sql';
 import type { Actor } from './types';
 
 const S = t.suppliers;
@@ -145,9 +149,13 @@ export interface SupplierPaymentRow {
 }
 
 export interface UnpaidBill {
+  /** The delivery's or the hire's id; with `kind` it names the bill. */
   id: string;
-  deliveryNo: string;
-  deliveryDate: string;
+  kind: BillKind;
+  /** DEL-… or HIRE-…. */
+  no: string;
+  /** A delivery's date, or a hire's start date. */
+  date: string;
   billNo: string | null;
   siteNo: string;
   total: string;
@@ -159,13 +167,13 @@ export interface UnpaidBill {
 
 type Db = DataSource | EntityManager;
 
-const nextNo = async (em: EntityManager, seq: string): Promise<number> => {
+export const nextNo = async (em: EntityManager, seq: string): Promise<number> => {
   const [{ n }] = (await em.query(`SELECT nextval('${seq}')::int AS n`)) as [{ n: number }];
   return n;
 };
 
 /** Serialises everything that changes a supplier's balance. */
-async function lockSupplier(em: EntityManager, id: string) {
+export async function lockSupplier(em: EntityManager, id: string) {
   const [s] = (await em.query(
     `SELECT id, "supplierNo", name, status FROM suppliers WHERE id = $1 AND "deletedAt" IS NULL FOR UPDATE`,
     [id],
@@ -202,13 +210,12 @@ function snapshot(s: Supplier, typeName: string): Record<string, unknown> {
 
 // ---------- Suppliers ----------
 
-const SUPPLIER_SELECT = `
+const supplierSelect = (day: string) => `
   SELECT s.id, s."supplierNo", s.name, s."typeId", ty.name AS "typeName", s."ownerName",
          (SELECT ph.number FROM supplier_phones ph WHERE ph."supplierId" = s.id
            ORDER BY ph."isPrimary" DESC, ph."sortOrder" LIMIT 1) AS "primaryPhone",
          s.city, s.district, s.province, s.status,
-         COALESCE((SELECT SUM(d.total) FROM deliveries d
-                    WHERE d."supplierId" = s.id AND d.status = 'RECORDED' AND d."deletedAt" IS NULL), 0)::text AS billed,
+         ${billedSql('s', day)}::text AS billed,
          COALESCE((SELECT SUM(p.amount) FROM supplier_payments p
                     WHERE p."supplierId" = s.id AND p.status = 'RECORDED' AND p."deletedAt" IS NULL), 0)::text AS paid
     FROM suppliers s JOIN supplier_types ty ON ty.id = s."typeId"`;
@@ -231,6 +238,7 @@ const SUPPLIER_SORT: Record<string, string> = {
 export async function listSuppliers(
   ds: DataSource,
   q: ParsedListQuery,
+  day: string = colomboToday(),
 ): Promise<{ rows: SupplierRow[]; total: number }> {
   const where: string[] = ['s."deletedAt" IS NULL'];
   const params: unknown[] = [];
@@ -269,7 +277,7 @@ export async function listSuppliers(
         ? 'WHERE billed::numeric > paid::numeric'
         : 'WHERE billed::numeric <= paid::numeric'
       : '';
-  const inner = `${SUPPLIER_SELECT} WHERE ${where.join(' AND ')}`;
+  const inner = `${supplierSelect(day)} WHERE ${where.join(' AND ')}`;
   const order =
     q.sorting
       .filter((s) => SUPPLIER_SORT[s.id])
@@ -286,10 +294,15 @@ export async function listSuppliers(
   return { rows: rows.map(toRow), total };
 }
 
-export async function getSupplier(ds: DataSource, id: string): Promise<SupplierDetail | null> {
-  const [row] = (await ds.query(`${SUPPLIER_SELECT} WHERE s.id = $1 AND s."deletedAt" IS NULL`, [
-    id,
-  ])) as RawSupplierRow[];
+export async function getSupplier(
+  ds: DataSource,
+  id: string,
+  day: string = colomboToday(),
+): Promise<SupplierDetail | null> {
+  const [row] = (await ds.query(
+    `${supplierSelect(day)} WHERE s.id = $1 AND s."deletedAt" IS NULL`,
+    [id],
+  )) as RawSupplierRow[];
   if (!row) return null;
   const s = await ds
     .getRepository(Supplier)
@@ -417,6 +430,7 @@ export async function deleteSupplier(ds: DataSource, id: string, actor: Actor): 
     const s = await lockSupplier(em, id);
     const [{ n }] = (await em.query(
       `SELECT ((SELECT count(*) FROM deliveries WHERE "supplierId" = $1)
+             + (SELECT count(*) FROM machine_hires WHERE "supplierId" = $1)
              + (SELECT count(*) FROM supplier_payments WHERE "supplierId" = $1))::int AS n`,
       [id],
     )) as [{ n: number }];
@@ -639,6 +653,14 @@ export async function createDelivery(
         [input.supplierId, input.billNo],
       )) as { deliveryNo: string }[];
       if (dup) errors.billNo = [S.errors.billNoUsed(dup.deliveryNo)];
+      else {
+        const [hireDup] = (await em.query(
+          `SELECT "hireNo" FROM machine_hires WHERE "supplierId" = $1 AND lower("billNo") = lower($2)
+              AND status = 'RECORDED' AND "deletedAt" IS NULL`,
+          [input.supplierId, input.billNo],
+        )) as { hireNo: string }[];
+        if (hireDup) errors.billNo = [S.errors.billNoUsed(hireDup.hireNo)];
+      }
     }
 
     const lines = input.items.map((it, i) => ({
@@ -730,7 +752,7 @@ export async function createDelivery(
           referenceNo: input.paidReference,
           notes: S.paidOnDeliveryNote,
         },
-        [{ deliveryId: d.id, amount: input.paidAmount, deliveryNo: d.deliveryNo }],
+        [{ deliveryId: d.id, amount: input.paidAmount, no: d.deliveryNo }],
         actor,
       );
     }
@@ -924,24 +946,58 @@ export async function voidDelivery(
 
 // ---------- Supplier payments ----------
 
-/** A supplier's bills with something left to pay, oldest first. */
-export async function unpaidBills(db: Db, supplierId: string): Promise<UnpaidBill[]> {
-  const rows = (await db.query(
+/**
+ * A supplier's bills with something left to pay, oldest first: deliveries, and machine hires with
+ * a balance so far (a hire's balance grows as days are ticked or days pass).
+ */
+export async function unpaidBills(
+  db: Db,
+  supplierId: string,
+  day: string = colomboToday(),
+): Promise<UnpaidBill[]> {
+  const deliveries = (await db.query(
     `SELECT * FROM (
-       SELECT d.id, d."deliveryNo", d."deliveryDate"::text AS "deliveryDate", d."billNo", si."siteNo",
+       SELECT d.id, d."deliveryNo" AS no, d."deliveryDate"::text AS date, d."billNo", si."siteNo",
               d.total::text AS total, (${PAID_SQL})::text AS paid
          FROM deliveries d JOIN sites si ON si.id = d."siteId"
         WHERE d."supplierId" = $1 AND d.status = 'RECORDED' AND d."deletedAt" IS NULL) x
-      WHERE paid::numeric < total::numeric
-      ORDER BY "deliveryDate", "deliveryNo"`,
+      WHERE paid::numeric < total::numeric`,
     [supplierId],
-  )) as Omit<UnpaidBill, 'balance'>[];
-  return rows.map((r) => ({
+  )) as Omit<UnpaidBill, 'balance' | 'kind'>[];
+  const hires = (await db.query(
+    `SELECT * FROM (
+       SELECT h.id, h."hireNo" AS no, h."fromDate"::text AS date, h."billNo", si."siteNo",
+              (${hireChargeSql('h', day)})::text AS total, (${hirePaidSql('h')})::text AS paid
+         FROM machine_hires h JOIN sites si ON si.id = h."siteId"
+        WHERE h."supplierId" = $1 AND h.status = 'RECORDED' AND h."deletedAt" IS NULL) x
+      WHERE paid::numeric < total::numeric`,
+    [supplierId],
+  )) as Omit<UnpaidBill, 'balance' | 'kind'>[];
+  const bills = [
+    ...deliveries.map((r) => ({ ...r, kind: 'DELIVERY' as const })),
+    ...hires.map((r) => ({ ...r, kind: 'HIRE' as const })),
+  ];
+  return oldestBillsFirst(bills).map((r) => ({
     ...r,
     total: m2(r.total),
     paid: m2(r.paid),
     balance: subMoney(m2(r.total), m2(r.paid)),
   }));
+}
+
+/** What every supplier is owed (bills so far minus payments) and how many suppliers are owed. */
+export async function supplierOwedTotals(
+  db: Db,
+  day: string = colomboToday(),
+): Promise<{ owed: string; suppliers: number }> {
+  const [row] = (await db.query(
+    `SELECT COALESCE(SUM(x.owed), 0)::text AS owed, count(*) FILTER (WHERE x.owed > 0)::int AS suppliers FROM (
+       SELECT ${billedSql('su', day)}
+            - COALESCE((SELECT SUM(p.amount) FROM supplier_payments p
+                         WHERE p."supplierId" = su.id AND p.status = 'RECORDED' AND p."deletedAt" IS NULL), 0) AS owed
+         FROM suppliers su WHERE su."deletedAt" IS NULL) x`,
+  )) as { owed: string; suppliers: number }[];
+  return { owed: m2(row?.owed), suppliers: row?.suppliers ?? 0 };
 }
 
 async function insertPayment(
@@ -954,7 +1010,7 @@ async function insertPayment(
     referenceNo: string | null;
     notes: string | null;
   },
-  allocations: { deliveryId: string; amount: string; deliveryNo: string }[],
+  allocations: { deliveryId?: string; hireId?: string; amount: string; no: string }[],
   actor: Actor,
 ): Promise<string> {
   const repo = em.getRepository(SupplierPayment);
@@ -967,13 +1023,14 @@ async function insertPayment(
     updatedBy: actor.id,
     allocations: allocations.map((a) =>
       Object.assign(new SupplierPaymentAllocation(), {
-        deliveryId: a.deliveryId,
+        deliveryId: a.deliveryId ?? null,
+        hireId: a.hireId ?? null,
         amount: a.amount,
       }),
     ),
   });
   await repo.save(row);
-  const bills = allocations.map((a) => `${a.deliveryNo} ${formatLkr(a.amount)}`).join(', ');
+  const bills = allocations.map((a) => `${a.no} ${formatLkr(a.amount)}`).join(', ');
   await recordAudit(em, actor, {
     entityType: 'SupplierPayment',
     entityId: row.id,
@@ -1003,14 +1060,21 @@ export async function recordSupplierPayment(
 ): Promise<{ paymentNo: string }> {
   return ds.transaction(async (em) => {
     const supplier = await lockSupplier(em, input.supplierId);
-    const open = new Map((await unpaidBills(em, supplier.id)).map((b) => [b.id, b]));
+    // Lock order: the supplier, then its hires in id order. The balances below are worked out
+    // after the locks, so a day ticked a moment ago is counted.
+    await em.query(
+      `SELECT id FROM machine_hires WHERE "supplierId" = $1 AND status = 'RECORDED' AND "deletedAt" IS NULL
+        ORDER BY id FOR UPDATE`,
+      [supplier.id],
+    );
+    const open = new Map((await unpaidBills(em, supplier.id)).map((b) => [`${b.kind}:${b.id}`, b]));
     const errors: Record<string, string[]> = {};
     const allocs = input.allocations.map((a) => {
-      const bill = open.get(a.deliveryId);
+      const bill = open.get(a.hireId ? `HIRE:${a.hireId}` : `DELIVERY:${a.deliveryId}`);
       if (!bill) errors[`allocations.${a.row}.amount`] = [S.errors.billNotOpen];
       else if (cmpMoney(a.amount, bill.balance) > 0)
         errors[`allocations.${a.row}.amount`] = [S.errors.moreThanBill(formatLkr(bill.balance))];
-      return { ...a, deliveryNo: bill?.deliveryNo ?? '' };
+      return { deliveryId: a.deliveryId, hireId: a.hireId, amount: a.amount, no: bill?.no ?? '' };
     });
     if (Object.keys(errors).length) throw new AppError(FIX, errors);
     const { allocations: _a, supplierId: _s, ...p } = input;
@@ -1060,8 +1124,11 @@ export async function listSupplierPayments(
   const rows = (await ds.query(
     `SELECT p.id, p."paymentNo", p."paymentDate"::text AS "paymentDate", p.amount::text AS amount, p.method,
             p."referenceNo", p.notes, p.status, p."voidReason",
-            (SELECT string_agg(d."deliveryNo", ', ' ORDER BY d."deliveryDate")
-               FROM supplier_payment_allocations a JOIN deliveries d ON d.id = a."deliveryId"
+            (SELECT string_agg(COALESCE(d."deliveryNo", h."hireNo"), ', '
+                               ORDER BY COALESCE(d."deliveryDate", h."fromDate"), COALESCE(d."deliveryNo", h."hireNo"))
+               FROM supplier_payment_allocations a
+               LEFT JOIN deliveries d ON d.id = a."deliveryId"
+               LEFT JOIN machine_hires h ON h.id = a."hireId"
               WHERE a."paymentId" = p.id) AS bills
        FROM supplier_payments p
       WHERE p."supplierId" = $1 AND p."deletedAt" IS NULL

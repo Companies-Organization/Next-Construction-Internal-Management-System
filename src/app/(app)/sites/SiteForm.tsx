@@ -102,12 +102,15 @@ export function SiteForm({
   options,
   presetClientId,
   machinesOnSite = 0,
+  openHires = 0,
 }: {
   site: SiteDetail | null;
   options: SiteFormOptions;
   presetClientId?: string;
   /** Machines on the site now (edit only): warned about when finishing it. */
   machinesOnSite?: number;
+  /** Rented machines on this site that have not been returned. */
+  openHires?: number;
 }) {
   const router = useRouter();
   const notify = useNotify();
@@ -198,6 +201,13 @@ export function SiteForm({
           status !== site?.status ? (
             <Alert severity="warning" sx={{ gridColumn: '1 / -1' }}>
               {S.machinesStayHint(machinesOnSite)}
+            </Alert>
+          ) : null}
+          {openHires > 0 &&
+          (status === 'COMPLETED' || status === 'CANCELLED') &&
+          status !== site?.status ? (
+            <Alert severity="warning" sx={{ gridColumn: '1 / -1' }}>
+              {t.machineHires.siteWarning(openHires)}
             </Alert>
           ) : null}
           <FormAutocompleteField

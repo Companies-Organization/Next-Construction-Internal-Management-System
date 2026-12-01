@@ -35,6 +35,8 @@ import { LinkButton } from '@/components/LinkButton';
 import { MoneyText } from '@/components/MoneyText';
 import { ReasonDialog } from '@/components/payroll/PayDialogs';
 import { CardTitle, PAYMENT_TONE, payTableSx, Stat, StatStrip } from '@/components/payroll/ui';
+import { HireList } from '@/components/machines/HireList';
+import { MachineHireDialog } from '@/components/machines/MachineHireDialog';
 import { DeliveriesTable } from '@/components/suppliers/DeliveriesTable';
 import { DeliveryDialog } from '@/components/suppliers/DeliveryDialog';
 import { DriverDialog } from '@/components/suppliers/DriverDialog';
@@ -45,6 +47,7 @@ import { formatPhone } from '@/lib/phone';
 import { cmpMoney } from '@/lib/site-money';
 import { t } from '@/lib/strings/en';
 import type { HistoryEntry } from '@/server/services/audit.service';
+import type { HireRow } from '@/server/services/machine-hire.service';
 import type {
   DriverRow,
   SupplierDetail,
@@ -60,7 +63,7 @@ import { SUPPLIER_STATUS_TONE, SupplierAvatar } from '../SuppliersTable';
 
 const S = t.suppliers;
 const DR = S.drivers;
-type TabKey = 'details' | 'deliveries' | 'payments' | 'drivers' | 'history';
+type TabKey = 'details' | 'deliveries' | 'hires' | 'payments' | 'drivers' | 'history';
 
 const historyLabel = (field: string) =>
   S.history[field] ?? (S.fields as Record<string, string>)[field] ?? field;
@@ -74,11 +77,13 @@ export function SupplierDetailView({
   history,
   drivers,
   payments,
+  hires,
 }: {
   supplier: SupplierDetail;
   history: HistoryEntry[];
   drivers: DriverRow[];
   payments: SupplierPaymentRow[];
+  hires: HireRow[];
 }) {
   const router = useRouter();
   const confirm = useConfirm();
@@ -87,6 +92,7 @@ export function SupplierDetailView({
   const [dialog, setDialog] = useState<
     | { kind: 'delivery' }
     | { kind: 'pay' }
+    | { kind: 'hire' }
     | { kind: 'driver'; driver: DriverRow | null }
     | { kind: 'voidPayment'; payment: SupplierPaymentRow }
     | null
@@ -220,6 +226,7 @@ export function SupplierDetailView({
         >
           <Tab value="details" label={S.tabs.details} />
           <Tab value="deliveries" label={S.tabs.deliveries} />
+          <Tab value="hires" label={`${t.machineHires.card.supplierTab} (${hires.length})`} />
           <Tab value="payments" label={`${S.tabs.payments} (${payments.length})`} />
           <Tab value="drivers" label={`${S.tabs.drivers} (${drivers.length})`} />
           <Tab value="history" label={`${S.tabs.history} (${history.length})`} />
@@ -298,6 +305,26 @@ export function SupplierDetailView({
 
       {tab === 'deliveries' ? (
         <DeliveriesTable fixed={{ id: 'supplierId', value: s.id }} reloadKey={reload} />
+      ) : null}
+
+      {tab === 'hires' ? (
+        <Card>
+          <CardTitle
+            title={`${t.machineHires.card.supplierTab} (${hires.length})`}
+            actions={
+              active ? (
+                <Button
+                  variant="outlined"
+                  startIcon={<Add />}
+                  onClick={() => setDialog({ kind: 'hire' })}
+                >
+                  {t.machineHires.card.record}
+                </Button>
+              ) : undefined
+            }
+          />
+          <HireList hires={hires} show="site" emptyText={t.machineHires.card.supplierEmpty} />
+        </Card>
       ) : null}
 
       {tab === 'payments' ? (
@@ -484,6 +511,16 @@ export function SupplierDetailView({
           onSaved={() => {
             done();
             setTab('deliveries');
+          }}
+        />
+      ) : null}
+      {dialog?.kind === 'hire' ? (
+        <MachineHireDialog
+          supplierId={s.id}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            done();
+            setTab('hires');
           }}
         />
       ) : null}

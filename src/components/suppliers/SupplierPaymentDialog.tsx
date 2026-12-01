@@ -34,6 +34,8 @@ import type { UnpaidBill } from '@/server/services/supplier.service';
 
 const SP = t.supplierPayments;
 const todayIso = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' });
+/** The allocation row of a bill: a delivery or a machine hire. */
+const billRef = (b: UnpaidBill) => (b.kind === 'HIRE' ? { hireId: b.id } : { deliveryId: b.id });
 const num = (v: string | null | undefined) =>
   v && /^\d+(\.\d+)?$/.test(v.trim()) ? new Decimal(v.trim()) : new Decimal(0);
 
@@ -85,7 +87,7 @@ export function SupplierPaymentDialog({
       form.setValue(
         'allocations',
         res.data.map((b) => ({
-          deliveryId: b.id,
+          ...billRef(b),
           amount: only ? (b.id === only.id ? b.balance : '') : b.balance,
         })),
       );
@@ -102,7 +104,7 @@ export function SupplierPaymentDialog({
     );
     form.setValue(
       'allocations',
-      bills.map((b, i) => ({ deliveryId: b.id, amount: parts[i] === '0.00' ? '' : parts[i]! })),
+      bills.map((b, i) => ({ ...billRef(b), amount: parts[i] === '0.00' ? '' : parts[i]! })),
     );
   };
 
@@ -196,17 +198,22 @@ export function SupplierPaymentDialog({
                 </TableHead>
                 <TableBody>
                   {bills.map((b, i) => (
-                    <TableRow key={b.id}>
+                    <TableRow key={`${b.kind}:${b.id}`}>
                       <TableCell>
-                        <Typography sx={{ fontWeight: 500 }}>{b.deliveryNo}</Typography>
+                        <Typography sx={{ fontWeight: 500 }}>{b.no}</Typography>
                         <Typography variant="body2" color="text.secondary">
-                          {formatDate(b.deliveryDate)}
+                          {b.kind === 'HIRE' ? SP.hireFrom(formatDate(b.date)) : formatDate(b.date)}
                           {b.billNo ? ` · ${b.billNo}` : ''}
                         </Typography>
                       </TableCell>
                       <TableCell>{b.siteNo}</TableCell>
                       <TableCell align="right">
                         <MoneyText value={b.total} />
+                        {b.kind === 'HIRE' ? (
+                          <Typography variant="caption" color="text.secondary" component="div">
+                            {SP.soFar}
+                          </Typography>
+                        ) : null}
                       </TableCell>
                       <TableCell align="right">
                         <MoneyText value={b.balance} />
@@ -231,7 +238,7 @@ export function SupplierPaymentDialog({
                                     <InputAdornment position="start">Rs</InputAdornment>
                                   ),
                                 },
-                                htmlInput: { 'aria-label': `${SP.pays} ${b.deliveryNo}` },
+                                htmlInput: { 'aria-label': `${SP.pays} ${b.no}` },
                               }}
                             />
                           )}

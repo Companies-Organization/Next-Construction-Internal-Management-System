@@ -51,6 +51,26 @@ Rules verified in code on 2026-11-26.
 - Forms use one **Location** list (`LocationField`): Main store, then ongoing sites. It writes
   `locationType` + `siteId` (or `toType`/`toSiteId`, `foundType`/`foundSiteId`), so schemas are unchanged.
 
+## Machine hire and purchase (2026-11-30)
+
+Work folder `.claude/work/2026-11-30-machine-hire-purchase/` (requirement, plan, review GO, live test).
+
+- **Rented machines** are hires (`machine_hires`, `machine_hire_days`; `machine-hire.service.ts`,
+  maths in `src/lib/machine-hire.ts`, shared SQL in `machine-hire.sql.ts`), not machines. Machines
+  page tabs: **Our machines** and **Rented**. A hire: owner (a supplier, type "Machine hire" first),
+  site, start (future allowed), optional end, optional "replaces machine", rate type:
+  - **per day used**: day sheet; cost = ticked days × rate. Admin ticks any day; the site's supervisor
+    (My sites) ticks today and the 6 days before; no future days; supervisors see no money.
+  - **per month**: days on site ÷ 30 × rate; **fixed**: owed in full from the start date. Month/fixed
+    totals are editable; a final total is never below what is paid.
+- Owed grows with the charge; paid with normal supplier payments (oldest first with deliveries; a
+  hire's "date" is its start). Paid days lock ("paid up to" = first ceil(paid ÷ rate) ticked days).
+  Editing until anything is paid; void otherwise. Only the admin presses **Returned** (and can undo);
+  Returned can't bring a charge below what is paid.
+- **Machine purchase**: `machines.chargeSiteId` ("charge the price to a site"); the full live
+  `purchasePrice` is that site's "Machine purchase" cost and counts as paid out. A charge needs a
+  price > 0. History lines on the machine and on each site involved.
+
 ## Open work
 
 - Fuel logs: where they go was asked during product Step 4 and never answered (backlog).

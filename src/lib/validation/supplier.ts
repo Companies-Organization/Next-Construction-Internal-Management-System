@@ -168,10 +168,15 @@ export const supplierPaymentSchema = z
     notes: optionalText(300),
     allocations: z
       .array(
-        z.object({
-          deliveryId: z.uuid(),
-          amount: optionalMoney.transform((v) => v ?? '0.00'),
-        }),
+        z
+          .object({
+            deliveryId: z.uuid().optional(),
+            hireId: z.uuid().optional(),
+            amount: optionalMoney.transform((v) => v ?? '0.00'),
+          })
+          .refine((a) => (a.deliveryId === undefined) !== (a.hireId === undefined), {
+            message: 'Choose a delivery or a machine hire',
+          }),
       )
       .max(200),
   })

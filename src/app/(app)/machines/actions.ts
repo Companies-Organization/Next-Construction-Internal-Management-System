@@ -35,6 +35,8 @@ export async function createMachineAction(
     const actor = await actorFor(ROLES);
     const created = await machines.createMachine(await getDataSource(), input, actor);
     revalidatePath('/machines');
+    revalidatePath('/sites/[id]', 'page');
+    revalidatePath('/dashboard');
     return created;
   });
 }
@@ -44,6 +46,8 @@ export async function updateMachineAction(raw: unknown): Promise<ActionResult<un
     const actor = await actorFor(ROLES);
     await machines.updateMachine(await getDataSource(), id, input, actor);
     revalidatePath(`/machines/${id}`);
+    revalidatePath('/sites/[id]', 'page');
+    revalidatePath('/dashboard');
     return undefined;
   });
 }

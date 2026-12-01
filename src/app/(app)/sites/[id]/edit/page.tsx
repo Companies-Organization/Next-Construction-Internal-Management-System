@@ -6,6 +6,7 @@ import { t } from '@/lib/strings/en';
 import { requirePageRole } from '@/server/auth/require-role';
 import { getDataSource } from '@/server/db/data-source';
 import { countMachinesAtSite } from '@/server/services/machine.service';
+import { countOpenHiresAtSite } from '@/server/services/machine-hire.service';
 import { getSite, siteFormOptions } from '@/server/services/site.service';
 import { SiteForm } from '../../SiteForm';
 
@@ -18,14 +19,20 @@ export default async function EditSitePage({ params }: { params: Promise<{ id: s
   const ds = await getDataSource();
   const site = await getSite(ds, id);
   if (!site) notFound();
-  const [options, machinesOnSite] = await Promise.all([
+  const [options, machinesOnSite, openHires] = await Promise.all([
     siteFormOptions(ds, site),
     countMachinesAtSite(ds, site.id),
+    countOpenHiresAtSite(ds, site.id),
   ]);
   return (
     <>
       <PageHeader title={t.sites.editTitle(site.siteNo)} subtitle={site.name} />
-      <SiteForm site={site} options={options} machinesOnSite={machinesOnSite} />
+      <SiteForm
+        site={site}
+        options={options}
+        machinesOnSite={machinesOnSite}
+        openHires={openHires}
+      />
     </>
   );
 }

@@ -36,3 +36,31 @@ describe('supplier payment rows', () => {
     expect(out.allocations.map((a) => a.row)).toEqual([1]);
   });
 });
+
+describe('supplier payment rows for machine hires', () => {
+  it('keeps a hire row with its row; refuses both or neither id', () => {
+    const input = payment('700', ['', '500']);
+    const hire = {
+      hireId: bill(7),
+      amount: '200',
+    };
+    const out = supplierPaymentSchema.parse({
+      ...input,
+      allocations: [...input.allocations, hire],
+    });
+    expect(out.allocations).toEqual([
+      { deliveryId: bill(2), amount: '500.00', row: 1 },
+      { hireId: bill(7), amount: '200.00', row: 2 },
+    ]);
+    const both = supplierPaymentSchema.safeParse({
+      ...input,
+      allocations: [{ deliveryId: bill(1), hireId: bill(7), amount: '700' }],
+    });
+    expect(both.success).toBe(false);
+    const neither = supplierPaymentSchema.safeParse({
+      ...input,
+      allocations: [{ amount: '700' }],
+    });
+    expect(neither.success).toBe(false);
+  });
+});

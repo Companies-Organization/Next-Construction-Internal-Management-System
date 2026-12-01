@@ -5,6 +5,8 @@ import type { EmploymentType } from '@/lib/employees';
 import { otRate, workPay } from '@/lib/payroll';
 import { summariseCosts, wagePaidShare, type SiteCostSummary } from '@/lib/site-costs';
 import { money, sumMoney } from '@/lib/site-money';
+import { colomboToday } from '@/lib/site-plan';
+import { hireChargeSql } from './machine-hire.sql';
 
 type Db = DataSource | EntityManager;
 const m2 = (v: string | number | null | undefined) => money(new Decimal(v ?? 0));
@@ -15,7 +17,11 @@ const bySite = (rows: { siteId: string; v: string }[]) => new Map(rows.map((r) =
  * Costs, income, budget use, profit and cash position for many sites at once
  * (a handful of grouped queries, not one per site).
  */
-export async function siteCosts(db: Db, siteIds: string[]): Promise<Map<string, SiteCostSummary>> {
+export async function siteCosts(
+  db: Db,
+  siteIds: string[],
+  day: string = colomboToday(),
+): Promise<Map<string, SiteCostSummary>> {
   const out = new Map<string, SiteCostSummary>();
   if (!siteIds.length) return out;
   const ids = [siteIds];
@@ -25,59 +31,92 @@ export async function siteCosts(db: Db, siteIds: string[]): Promise<Map<string, 
     ids,
   )) as { id: string; contractValue: string; budget: string | null }[];
 
-  const [variations, received, labourRuns, wagesPaid, materials, supplierPaid, repairs] =
-    await Promise.all([
-      db.query(
-        `SELECT "siteId", SUM(amount)::text AS v FROM site_variations
+  const [
+    variations,
+    received,
+    labourRuns,
+    wagesPaid,
+    materials,
+    supplierPaid,
+    repairs,
+    hires,
+    hirePaid,
+    purchases,
+  ] = await Promise.all([
+    db.query(
+      `SELECT "siteId", SUM(amount)::text AS v FROM site_variations
           WHERE "siteId" = ANY($1) AND "deletedAt" IS NULL GROUP BY "siteId"`,
-        ids,
-      ),
-      db.query(
-        `SELECT "siteId", SUM(amount)::text AS v FROM client_payments
+      ids,
+    ),
+    db.query(
+      `SELECT "siteId", SUM(amount)::text AS v FROM client_payments
           WHERE "siteId" = ANY($1) AND status = 'RECORDED' AND "deletedAt" IS NULL GROUP BY "siteId"`,
-        ids,
-      ),
-      db.query(
-        `SELECT ls."siteId", SUM(ls.amount)::text AS v
+      ids,
+    ),
+    db.query(
+      `SELECT ls."siteId", SUM(ls.amount)::text AS v
            FROM pay_run_line_sites ls JOIN pay_run_lines l ON l.id = ls."lineId"
           WHERE ls."siteId" = ANY($1) AND ls."deletedAt" IS NULL AND NOT l.cancelled AND l."deletedAt" IS NULL
           GROUP BY ls."siteId"`,
-        ids,
-      ),
-      db.query(
-        `SELECT ls."siteId", ls.amount::text AS "siteAmount", l."grossPay"::text AS gross,
+      ids,
+    ),
+    db.query(
+      `SELECT ls."siteId", ls.amount::text AS "siteAmount", l."grossPay"::text AS gross,
                 l."advanceDeduction"::text AS advance,
                 COALESCE((SELECT SUM(p.amount) FROM wage_payments p
                            WHERE p."lineId" = l.id AND p.status = 'RECORDED' AND p."deletedAt" IS NULL), 0)::text AS paid
            FROM pay_run_line_sites ls JOIN pay_run_lines l ON l.id = ls."lineId"
           WHERE ls."siteId" = ANY($1) AND ls."deletedAt" IS NULL AND NOT l.cancelled AND l."deletedAt" IS NULL`,
-        ids,
-      ) as Promise<
-        { siteId: string; siteAmount: string; gross: string; advance: string; paid: string }[]
-      >,
-      db.query(
-        `SELECT "siteId", SUM("itemsTotal")::text AS items, SUM("transportCharge")::text AS transport
+      ids,
+    ) as Promise<
+      { siteId: string; siteAmount: string; gross: string; advance: string; paid: string }[]
+    >,
+    db.query(
+      `SELECT "siteId", SUM("itemsTotal")::text AS items, SUM("transportCharge")::text AS transport
            FROM deliveries WHERE "siteId" = ANY($1) AND status = 'RECORDED' AND "deletedAt" IS NULL
           GROUP BY "siteId"`,
-        ids,
-      ) as Promise<{ siteId: string; items: string; transport: string }[]>,
-      db.query(
-        `SELECT d."siteId", SUM(a.amount)::text AS v
+      ids,
+    ) as Promise<{ siteId: string; items: string; transport: string }[]>,
+    db.query(
+      `SELECT d."siteId", SUM(a.amount)::text AS v
            FROM supplier_payment_allocations a
            JOIN supplier_payments p ON p.id = a."paymentId"
            JOIN deliveries d ON d.id = a."deliveryId"
           WHERE d."siteId" = ANY($1) AND p.status = 'RECORDED' AND p."deletedAt" IS NULL
             AND d.status = 'RECORDED' AND d."deletedAt" IS NULL
           GROUP BY d."siteId"`,
-        ids,
-      ),
-      // Repairs and services count for the site chosen when they were recorded.
-      db.query(
-        `SELECT "siteId", SUM(cost)::text AS v FROM machine_maintenance
+      ids,
+    ),
+    // Repairs and services count for the site chosen when they were recorded.
+    db.query(
+      `SELECT "siteId", SUM(cost)::text AS v FROM machine_maintenance
           WHERE "siteId" = ANY($1) AND "deletedAt" IS NULL GROUP BY "siteId"`,
-        ids,
-      ),
-    ]);
+      ids,
+    ),
+    // Rented machines: what is owed so far (days ticked, days on site, or the fixed amount).
+    db.query(
+      `SELECT h."siteId", SUM(${hireChargeSql('h', day)})::text AS v FROM machine_hires h
+          WHERE h."siteId" = ANY($1) AND h.status = 'RECORDED' AND h."deletedAt" IS NULL
+          GROUP BY h."siteId"`,
+      ids,
+    ),
+    db.query(
+      `SELECT h."siteId", SUM(a.amount)::text AS v
+           FROM supplier_payment_allocations a
+           JOIN supplier_payments p ON p.id = a."paymentId"
+           JOIN machine_hires h ON h.id = a."hireId"
+          WHERE h."siteId" = ANY($1) AND p.status = 'RECORDED' AND p."deletedAt" IS NULL
+            AND h.status = 'RECORDED' AND h."deletedAt" IS NULL
+          GROUP BY h."siteId"`,
+      ids,
+    ),
+    // A bought machine charged to a site counts at its full purchase price.
+    db.query(
+      `SELECT "chargeSiteId" AS "siteId", SUM("purchasePrice")::text AS v FROM machines
+          WHERE "chargeSiteId" = ANY($1) AND "deletedAt" IS NULL GROUP BY "chargeSiteId"`,
+      ids,
+    ),
+  ]);
 
   const estimated = await estimatedLabour(db, siteIds);
   const varMap = bySite(variations as { siteId: string; v: string }[]);
@@ -85,6 +124,9 @@ export async function siteCosts(db: Db, siteIds: string[]): Promise<Map<string, 
   const runMap = bySite(labourRuns as { siteId: string; v: string }[]);
   const supMap = bySite(supplierPaid as { siteId: string; v: string }[]);
   const repMap = bySite(repairs as { siteId: string; v: string }[]);
+  const hireMap = bySite(hires as { siteId: string; v: string }[]);
+  const hirePaidMap = bySite(hirePaid as { siteId: string; v: string }[]);
+  const purchaseMap = bySite(purchases as { siteId: string; v: string }[]);
   const matMap = new Map(materials.map((r) => [r.siteId, r]));
 
   for (const s of sites) {
@@ -103,14 +145,22 @@ export async function siteCosts(db: Db, siteIds: string[]): Promise<Map<string, 
           materials: m2(matMap.get(s.id)?.items),
           transport: m2(matMap.get(s.id)?.transport),
           repairs: repairsCost,
+          machineHire: m2(hireMap.get(s.id)),
+          machinePurchase: m2(purchaseMap.get(s.id)),
         },
         {
           totalDue: sumMoney([s.contractValue, varMap.get(s.id) ?? '0']),
           received: m2(recMap.get(s.id)),
         },
         s.budget,
-        // Repairs have no separate payment record, so they count as paid.
-        sumMoney([wages, m2(supMap.get(s.id)), repairsCost]),
+        // Repairs and machine purchases have no separate payment record, so they count as paid.
+        sumMoney([
+          wages,
+          m2(supMap.get(s.id)),
+          m2(hirePaidMap.get(s.id)),
+          repairsCost,
+          m2(purchaseMap.get(s.id)),
+        ]),
       ),
     );
   }
@@ -198,20 +248,36 @@ export async function siteRepairs(db: Db, siteId: string) {
   }[];
 }
 
+/** Bought machines charged to one site, for the site report. */
+export async function siteMachinePurchases(db: Db, siteId: string) {
+  const rows = (await db.query(
+    `SELECT "machineNo", name AS "machineName", "purchaseDate"::text AS "purchaseDate",
+            "purchasePrice"::text AS price
+       FROM machines WHERE "chargeSiteId" = $1 AND "deletedAt" IS NULL
+      ORDER BY "purchaseDate", "machineNo"`,
+    [siteId],
+  )) as { machineNo: string; machineName: string; purchaseDate: string | null; price: string }[];
+  return rows.map((r) => ({ ...r, price: m2(r.price) }));
+}
+
 /** Everything for the one-click site report (Excel). */
 export async function getSiteReport(ds: DataSource, siteId: string) {
   const { siteLabourCost } = await import('./payroll.service');
   const { listDeliveries } = await import('./supplier.service');
   const { listPayments } = await import('./site.service');
+  const { siteHires } = await import('./machine-hire.service');
   const q = { pageIndex: 0, pageSize: 5000, sorting: [], globalFilter: '' };
-  const [costs, labour, estimated, deliveries, payments, repairs] = await Promise.all([
-    siteCosts(ds, [siteId]),
-    siteLabourCost(ds, siteId),
-    estimatedLabourRows(ds, [siteId]),
-    listDeliveries(ds, { ...q, columnFilters: [{ id: 'siteId', value: [siteId] }] }),
-    listPayments(ds, { ...q, columnFilters: [] }, { siteId }),
-    siteRepairs(ds, siteId),
-  ]);
+  const [costs, labour, estimated, deliveries, payments, repairs, hires, purchases] =
+    await Promise.all([
+      siteCosts(ds, [siteId]),
+      siteLabourCost(ds, siteId),
+      estimatedLabourRows(ds, [siteId]),
+      listDeliveries(ds, { ...q, columnFilters: [{ id: 'siteId', value: [siteId] }] }),
+      listPayments(ds, { ...q, columnFilters: [] }, { siteId }),
+      siteRepairs(ds, siteId),
+      siteHires(ds, siteId),
+      siteMachinePurchases(ds, siteId),
+    ]);
   return {
     costs: costs.get(siteId)!,
     labourRuns: labour.runs,
@@ -219,6 +285,8 @@ export async function getSiteReport(ds: DataSource, siteId: string) {
     deliveries: deliveries.rows,
     payments: payments.rows,
     repairs: repairs.map((r) => ({ ...r, cost: m2(r.cost) })),
+    hires,
+    purchases,
   };
 }
 export type SiteReport = Awaited<ReturnType<typeof getSiteReport>>;

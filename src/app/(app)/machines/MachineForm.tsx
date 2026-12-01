@@ -18,6 +18,7 @@ import {
   FormAutocompleteField,
   FormDateField,
   FormMoneyField,
+  FormSwitchField,
 } from '@/components/form/more-fields';
 import { MultiPhotoField } from '@/components/form/MultiPhotoField';
 import { METER_UNITS } from '@/lib/machines';
@@ -48,6 +49,8 @@ function toFormValues(m: MachineDetail | null): FormValues {
     registrationNo: m?.registrationNo ?? '',
     purchaseDate: m?.purchaseDate ?? '',
     purchasePrice: m?.purchasePrice ?? '',
+    chargeToSite: !!m?.chargeSiteId,
+    chargeSiteId: m?.chargeSiteId ?? '',
     purchasedFrom: m?.purchasedFrom ?? '',
     purchaseLocation: m?.purchaseLocation ?? '',
     warrantyUntil: m?.warrantyUntil ?? '',
@@ -85,7 +88,10 @@ export function MachineForm({
   });
   const { control, handleSubmit, formState, setError: setFieldError } = form;
   const submitBlocked = useSubmitBlocked(formState, isEdit);
-  const [meterUnit, meterReading] = useWatch({ control, name: ['meterUnit', 'meterReading'] });
+  const [meterUnit, meterReading, chargeToSite] = useWatch({
+    control,
+    name: ['meterUnit', 'meterReading', 'chargeToSite'],
+  });
 
   const onSubmit = handleSubmit(async () => {
     setError(null);
@@ -190,6 +196,21 @@ export function MachineForm({
             maxDate={todayIso()}
           />
           <FormMoneyField control={control} name="purchasePrice" label={M.fields.purchasePrice} />
+          <FormSwitchField
+            control={control}
+            name="chargeToSite"
+            label={M.fields.chargeToSite}
+            helperText={M.charge.help}
+          />
+          {chargeToSite ? (
+            <FormAutocompleteField
+              control={control}
+              name="chargeSiteId"
+              label={M.fields.chargeSite}
+              required
+              options={options.chargeSites}
+            />
+          ) : null}
           <FormTextField
             control={control}
             name="purchasedFrom"

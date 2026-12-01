@@ -49,6 +49,8 @@ export async function buildSiteReport(site: ReportSite, r: SiteReport) {
       [C.materials, n(c.materials)],
       [C.transport, n(c.transport)],
       [C.repairs, n(c.repairs)],
+      [C.machineHire, n(c.machineHire)],
+      [C.machinePurchase, n(c.machinePurchase)],
       [C.total, n(c.total)],
       [],
       [C.budget, c.budget ? n(c.budget) : null],
@@ -57,7 +59,9 @@ export async function buildSiteReport(site: ReportSite, r: SiteReport) {
       [C.cash, n(c.cash)],
     ],
   );
-  summary.getRow(13).font = { bold: true };
+  summary.eachRow((row) => {
+    if (row.getCell(1).value === C.total) row.font = { bold: true };
+  });
 
   sheet(
     C.sheets.labour,
@@ -150,6 +154,52 @@ export async function buildSiteReport(site: ReportSite, r: SiteReport) {
       x.description,
       x.vendor,
       n(x.cost),
+    ]),
+  );
+
+  sheet(
+    C.sheets.machineHire,
+    [
+      { header: R.hireNo, width: 12 },
+      { header: R.owner, width: 26 },
+      { header: R.machine, width: 28 },
+      { header: R.since, width: 12 },
+      { header: R.returned, width: 12 },
+      { header: R.rateType, width: 14 },
+      { header: R.rate, width: 14, money: true },
+      { header: R.daysUsed, width: 10 },
+      { header: R.costSoFar, width: 16, money: true },
+      { header: R.paid, width: 16, money: true },
+      { header: R.owed, width: 16, money: true },
+      { header: R.status, width: 12 },
+    ],
+    r.hires.map((h) => [
+      h.hireNo,
+      h.supplierName,
+      h.machineDescription,
+      formatDate(h.fromDate),
+      formatDate(h.returnedOn),
+      t.machineHires.rateTypes[h.rateType] ?? h.rateType,
+      n(h.rate),
+      h.daysUsed,
+      n(h.charge),
+      n(h.paid),
+      n(h.owed),
+      h.status === 'VOIDED' ? t.deliveries.statuses.VOIDED : t.deliveries.statuses.RECORDED,
+    ]),
+  );
+
+  sheet(
+    C.sheets.machinePurchase,
+    [
+      { header: R.machine, width: 30 },
+      { header: R.boughtOn, width: 14 },
+      { header: R.price, width: 16, money: true },
+    ],
+    r.purchases.map((p) => [
+      `${p.machineNo} ${p.machineName}`,
+      formatDate(p.purchaseDate),
+      n(p.price),
     ]),
   );
 

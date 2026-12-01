@@ -143,3 +143,37 @@ describe('statusChangeSchema', () => {
     ).toBe(true);
   });
 });
+
+describe('machine purchase charge to a site', () => {
+  const SITE = '22222222-2222-4222-8222-222222222222';
+  it('ticked without site → chargeSiteId error; without price or 0 → purchasePrice error; unticked → null', () => {
+    expect(issues(createMachineSchema.safeParse({ ...base, chargeToSite: true }))).toMatch(
+      /chargeSiteId: Choose the site/,
+    );
+    expect(
+      issues(
+        createMachineSchema.safeParse({
+          ...base,
+          chargeToSite: true,
+          chargeSiteId: SITE,
+          purchasePrice: '',
+        }),
+      ),
+    ).toMatch(/purchasePrice: /);
+    expect(
+      issues(
+        createMachineSchema.safeParse({
+          ...base,
+          chargeToSite: true,
+          chargeSiteId: SITE,
+          purchasePrice: '0',
+        }),
+      ),
+    ).toMatch(/purchasePrice: /);
+    const ok = createMachineSchema.parse({ ...base, chargeToSite: true, chargeSiteId: SITE });
+    expect(ok.chargeSiteId).toBe(SITE);
+    const off = createMachineSchema.parse({ ...base, chargeToSite: false, chargeSiteId: SITE });
+    expect(off.chargeSiteId).toBeNull();
+    expect(createMachineSchema.parse(base).chargeSiteId).toBeNull();
+  });
+});

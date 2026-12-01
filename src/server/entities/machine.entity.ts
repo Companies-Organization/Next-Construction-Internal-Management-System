@@ -28,6 +28,7 @@ import { Site } from './site.entity';
 })
 @Check('CHK_machines_location', `("locationType" = 'SITE') = ("siteId" IS NOT NULL)`)
 @Check('CHK_machines_money', `"purchasePrice" IS NULL OR "purchasePrice" >= 0`)
+@Check('CHK_machines_charge', `"chargeSiteId" IS NULL OR COALESCE("purchasePrice", 0) > 0`)
 export class Machine extends AuditedEntity {
   @Index('UQ_machines_machine_no', { unique: true })
   @Column({ type: 'varchar', length: 20 })
@@ -62,6 +63,15 @@ export class Machine extends AuditedEntity {
 
   @Column({ type: 'numeric', precision: 14, scale: 2, nullable: true })
   purchasePrice: string | null;
+
+  /** The site that pays the full purchase price (Machine purchase in its costs); null: company asset. */
+  @Index('IDX_machines_charge_site')
+  @Column({ type: 'uuid', nullable: true })
+  chargeSiteId: string | null;
+
+  @ManyToOne(() => Site, { onDelete: 'RESTRICT', nullable: true })
+  @JoinColumn({ name: 'chargeSiteId' })
+  chargeSite: Relation<Site> | null;
 
   /** Seller name (suppliers get their own module later). */
   @Column({ type: 'varchar', length: 120, nullable: true })

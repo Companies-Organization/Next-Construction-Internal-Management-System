@@ -120,6 +120,9 @@ export interface MachineDetail extends MachineRow {
   photoFileIds: string[];
   notes: string | null;
   createdAt: string;
+  /** The site charged with the full purchase price (Machine purchase in its costs). */
+  chargeSiteId: string | null;
+  chargedTo: string | null;
   costs: { purchase: string; maintenance: string; total: string };
   movements: MovementView[];
   maintenance: MaintenanceView[];
@@ -361,7 +364,7 @@ export async function listMachines(
 export async function getMachine(ds: DataSource, id: string): Promise<MachineDetail | null> {
   const m = await ds
     .getRepository(Machine)
-    .findOne({ where: { id }, relations: { site: true, category: true } });
+    .findOne({ where: { id }, relations: { site: true, category: true, chargeSite: true } });
   if (!m) return null;
   const [movements, maintenance, events] = await Promise.all([
     ds.getRepository(MachineMovement).find({
@@ -394,6 +397,8 @@ export async function getMachine(ds: DataSource, id: string): Promise<MachineDet
     photoFileIds: m.photoFileIds,
     notes: m.notes,
     createdAt: m.createdAt.toISOString(),
+    chargeSiteId: m.chargeSiteId,
+    chargedTo: m.chargeSite ? siteLabel(m.chargeSite) : null,
     costs: {
       purchase: sumMoney([m.purchasePrice]),
       maintenance: maintenanceTotal,
@@ -449,12 +454,15 @@ export interface MachineFormOptions {
   sites: { value: string; label: string }[];
   /** All sites, for filters. */
   allSites: { value: string; label: string }[];
+  /** Sites a purchase can be charged to: not cancelled (the current one is kept on edit). */
+  chargeSites: { value: string; label: string }[];
   employees: { value: string; label: string }[];
 }
 
 export async function machineFormOptions(
   ds: DataSource,
   currentCategoryId?: string,
+  currentChargeSiteId?: string | null,
 ): Promise<MachineFormOptions> {
   const [categories, sites, employees] = await Promise.all([
     ds.query(
@@ -478,6 +486,9 @@ export async function machineFormOptions(
       .filter((s) => OPEN_SITE_STATUSES.includes(s.status))
       .map((s) => ({ value: s.id, label: siteLabel(s) })),
     allSites: sites.map((s) => ({ value: s.id, label: siteLabel(s) })),
+    chargeSites: sites
+      .filter((s) => s.status !== 'CANCELLED' || s.id === currentChargeSiteId)
+      .map((s) => ({ value: s.id, label: siteLabel(s) })),
     employees: employees.map((e) => ({
       value: e.id,
       label: `${e.firstName} ${e.lastName} · ${e.type} (${e.employeeNo})`,
@@ -487,7 +498,11 @@ export async function machineFormOptions(
 
 // ---------- Commands ----------
 
-function snapshot(m: Machine, categoryName: string): Record<string, unknown> {
+function snapshot(
+  m: Machine,
+  categoryName: string,
+  chargedTo: string | null = null,
+): Record<string, unknown> {
   return {
     name: m.name,
     category: categoryName,
@@ -497,6 +512,7 @@ function snapshot(m: Machine, categoryName: string): Record<string, unknown> {
     registrationNo: m.registrationNo,
     purchaseDate: m.purchaseDate,
     purchasePrice: m.purchasePrice,
+    purchaseChargedTo: chargedTo,
     purchasedFrom: m.purchasedFrom,
     purchaseLocation: m.purchaseLocation,
     warrantyUntil: m.warrantyUntil,
@@ -518,6 +534,7 @@ function applyDetails(m: Machine, input: Omit<UpdateMachineData, 'id'> | CreateM
     registrationNo: input.registrationNo,
     purchaseDate: input.purchaseDate,
     purchasePrice: input.purchasePrice,
+    chargeSiteId: input.chargeSiteId,
     purchasedFrom: input.purchasedFrom,
     purchaseLocation: input.purchaseLocation,
     warrantyUntil: input.warrantyUntil,
@@ -527,6 +544,64 @@ function applyDetails(m: Machine, input: Omit<UpdateMachineData, 'id'> | CreateM
     photoFileIds: input.photoFileIds,
     notes: input.notes,
   });
+}
+
+/**
+ * The site that pays a machine's purchase price. Locked, so it can't be cancelled or deleted while
+ * the charge is being saved. A cancelled site is refused unless it is already the one charged.
+ */
+async function chargeSite(
+  em: EntityManager,
+  siteId: string | null,
+  current: string | null,
+): Promise<{ id: string; siteNo: string } | null> {
+  if (!siteId) return null;
+  const [site] = (await em.query(
+    `SELECT id, "siteNo", name, status FROM sites WHERE id = $1 AND "deletedAt" IS NULL FOR UPDATE`,
+    [siteId],
+  )) as { id: string; siteNo: string; name: string; status: string }[];
+  if (!site) throw new AppError(FIX, { chargeSiteId: [t.machines.errors.chargeSiteNotFound] });
+  if (site.status === 'CANCELLED' && siteId !== current)
+    throw new AppError(FIX, {
+      chargeSiteId: [t.machines.errors.chargeSiteCancelled(site.siteNo)],
+    });
+  return site;
+}
+
+async function chargeSiteNo(em: EntityManager, siteId: string | null): Promise<string | null> {
+  if (!siteId) return null;
+  const [s] = (await em.query(`SELECT "siteNo" FROM sites WHERE id = $1`, [siteId])) as {
+    siteNo: string;
+  }[];
+  return s?.siteNo ?? null;
+}
+
+/**
+ * A purchase charge changes a site's cost by up to the full price, so each site it arrives at or
+ * leaves (or whose charge changes price) gets a history line.
+ */
+async function auditPurchaseCharge(
+  em: EntityManager,
+  actor: Actor,
+  machine: { machineNo: string; name: string },
+  before: { siteId: string | null; price: string | null },
+  after: { siteId: string | null; price: string | null },
+): Promise<void> {
+  if (before.siteId === after.siteId && (!after.siteId || before.price === after.price)) return;
+  const text = (price: string | null) =>
+    `${machine.machineNo} ${machine.name} — ${price ? formatLkr(price) : ''}`;
+  const site = (id: string, oldValue: string | null, newValue: string | null) =>
+    recordAudit(em, actor, {
+      entityType: 'Site',
+      entityId: id,
+      action: 'UPDATE',
+      oldValue: { machinePurchase: oldValue },
+      newValue: { machinePurchase: newValue },
+    });
+  if (before.siteId && before.siteId === after.siteId)
+    return site(before.siteId, text(before.price), text(after.price));
+  if (before.siteId) await site(before.siteId, text(before.price), null);
+  if (after.siteId) await site(after.siteId, null, text(after.price));
 }
 
 const photoRefs = (ids: string[]) =>
@@ -546,6 +621,7 @@ export async function createMachine(
       const category = await activeCategory(em, input.categoryId);
       await assertIdsFree(em, input);
       const site = input.siteId ? await openSite(em, input.siteId, 'siteId') : null;
+      const charged = await chargeSite(em, input.chargeSiteId, null);
       const [{ n }] = (await em.query(`SELECT nextval('machine_no_seq')::int AS n`)) as [
         { n: number },
       ];
@@ -589,11 +665,18 @@ export async function createMachine(
         entityId: m.id,
         action: 'CREATE',
         newValue: {
-          ...snapshot(m, category.name),
+          ...snapshot(m, category.name, charged?.siteNo ?? null),
           status: m.status,
           location: placeLabel(m.locationType, site),
         },
       });
+      await auditPurchaseCharge(
+        em,
+        actor,
+        m,
+        { siteId: null, price: null },
+        { siteId: m.chargeSiteId, price: m.purchasePrice },
+      );
       return { id: m.id, machineNo: m.machineNo };
     });
   } catch (err) {
@@ -614,7 +697,10 @@ export async function updateMachine(
   try {
     await ds.transaction(async (em) => {
       const m = await lockMachine(em, id);
-      const before = snapshot(m, m.category.name);
+      const wasCharged = { siteId: m.chargeSiteId, price: m.purchasePrice };
+      const beforeCharged = await chargeSiteNo(em, m.chargeSiteId);
+      const before = snapshot(m, m.category.name, beforeCharged);
+      const charged = await chargeSite(em, input.chargeSiteId, m.chargeSiteId);
       const category = await activeCategory(em, input.categoryId, m.categoryId);
       await assertIdsFree(em, input, m.id);
       if (
@@ -638,9 +724,13 @@ export async function updateMachine(
       }
       applyDetails(m, input);
       m.updatedBy = actor.id;
-      Object.assign(m, { category: undefined, site: undefined });
+      Object.assign(m, { category: undefined, site: undefined, chargeSite: undefined });
       await em.getRepository(Machine).save(m);
-      const d = diff(before, snapshot(m, category.name));
+      await auditPurchaseCharge(em, actor, m, wasCharged, {
+        siteId: m.chargeSiteId,
+        price: m.purchasePrice,
+      });
+      const d = diff(before, snapshot(m, category.name, charged?.siteNo ?? null));
       if (d)
         await recordAudit(em, actor, {
           entityType: 'Machine',
@@ -882,6 +972,12 @@ export async function deleteMachine(ds: DataSource, id: string, actor: Actor): P
       throw new AppError(
         'This machine has movements, maintenance or status history. Mark it as Disposed instead of deleting.',
       );
+    if (m.chargeSiteId) throw new AppError(t.machines.errors.chargedCannotDelete);
+    const [{ hires }] = (await em.query(
+      `SELECT count(*)::int AS hires FROM machine_hires WHERE "replacesMachineId" = $1`,
+      [id],
+    )) as [{ hires: number }];
+    if (hires > 0) throw new AppError(t.machines.errors.replacedByHireCannotDelete);
     await em.getRepository(Machine).softDelete(id);
     await recordAudit(em, actor, {
       entityType: 'Machine',

@@ -13,6 +13,8 @@ import { Delivery } from './delivery.entity';
 import { DeliveryItem } from './delivery-item.entity';
 import { SupplierPayment } from './supplier-payment.entity';
 import { SupplierPaymentAllocation } from './supplier-payment-allocation.entity';
+import { MachineHire } from './machine-hire.entity';
+import { MachineHireDay } from './machine-hire-day.entity';
 import { EmployeeAdvance } from './employee-advance.entity';
 import { PayRunLineSite } from './pay-run-line-site.entity';
 import { PayRunLine } from './pay-run-line.entity';
@@ -58,6 +60,8 @@ export {
   DeliveryItem,
   SupplierPayment,
   SupplierPaymentAllocation,
+  MachineHire,
+  MachineHireDay,
   EmployeeAdvance,
   PayRun,
   PayRunLine,
@@ -130,6 +134,8 @@ export const entities = [
   DeliveryItem,
   SupplierPayment,
   SupplierPaymentAllocation,
+  MachineHire,
+  MachineHireDay,
   CompanyProfile,
   SalesDocument,
   DocumentLine,

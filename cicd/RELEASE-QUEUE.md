@@ -20,6 +20,32 @@ Entry format:
 
 <!-- Entries go below, newest first. -->
 
+## 2026-11-30 Machine hire (day sheet, Rented tab) and machine purchase in site costs (size L)
+
+- Work folder: .claude/work/2026-11-30-machine-hire-purchase/
+- Files: machine-hire.ts/.service.ts/.sql.ts, entities machine-hire(+day), validation, machine-hires
+  pages, MachinesHome (Our machines / Rented), SiteMachineHires, components/machines/*, supplier,
+  machine, site-costs, dashboard and site services, SupplierPaymentDialog, MachineForm, SiteForm,
+  MySiteView, site-report, nav, en.ts, seed-demo; tests machine-hire(.int), machine-purchase.int
+- Migration: AddMachineHire1796031629558 (run `npm run db:migrate` after deploy; take a backup first —
+  `down()` drops hire payment allocations). Adds supplier type "Machine hire".
+- Env changes: none
+- Review: GO (2026-11-30, after fixes); live test 12 PASS / 0 FAIL (phone width and site-report
+  download not checked)
+- Suggested commit message: Machine hire with day sheet and Rented tab; machine hire and purchase in site costs
+- Status: waiting for commit
+
+## 2026-11-28/29 Documents, PDF viewer, S3 storage, client sign-in, Master data, demo data (size L)
+
+- Work folders: .claude/work/2026-11-28-documents/, 2026-11-29-document-pdf-view/,
+  2026-11-29-r2-storage/ (S3), 2026-11-29-client-login/; Master data and demo data (no folder)
+- Migration: AddDocuments1795885748048 (run `npm run db:migrate` after deploy)
+- Env changes: STORAGE_DRIVER, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY (see
+  .env.production.example; use a separate production bucket and IAM user)
+- New files to keep: public/fonts/archivo/ (PDF font, OFL), scripts/demo-photos/ (Pexels, CREDITS.md)
+- Review: GO for each (documents, PDF view, storage, client sign-in)
+- Status: committed by the owner (387faa8 "3"); waiting for deploy
+
 ## 2026-11-28 Machine location list; sites can finish with machines waiting to return (size M)
 
 - Work folder: .claude/work/2026-11-28-machine-location/

@@ -46,6 +46,7 @@ import { PAYMENT_METHODS, PAYMENT_STATUSES } from '@/lib/sites';
 import { t } from '@/lib/strings/en';
 import type { ListQuery } from '@/lib/validation/list-query';
 import type { HistoryEntry } from '@/server/services/audit.service';
+import type { HireRow } from '@/server/services/machine-hire.service';
 import type { MachineRow } from '@/server/services/machine.service';
 import type { AssignmentRow } from '@/server/services/workforce.service';
 import { SiteAttendance } from '@/components/attendance/SiteAttendance';
@@ -66,6 +67,7 @@ import {
   VariationDialog,
   VoidPaymentDialog,
 } from './SiteDialogs';
+import { SiteMachineHires } from './SiteMachineHires';
 import { SiteMachines } from './SiteMachines';
 
 const S = t.sites;
@@ -430,6 +432,7 @@ export function SiteDetailView({
   assignments,
   employees,
   costs,
+  hires,
   planTasks,
   progress,
   today,
@@ -440,6 +443,7 @@ export function SiteDetailView({
   assignments: AssignmentRow[];
   employees: AssignableEmployee[];
   costs: SiteCostSummary;
+  hires: HireRow[];
   planTasks: PlanTaskView[];
   progress: ProgressView[];
   /** The Colombo date, from the server. */
@@ -707,6 +711,11 @@ export function SiteDetailView({
             </DetailSection>
           </Box>
           <SiteMachines machines={machines} />
+          <SiteMachineHires
+            siteId={site.id}
+            hires={hires}
+            canRecord={site.status !== 'CANCELLED'}
+          />
         </>
       ) : null}
 

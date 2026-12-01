@@ -126,6 +126,8 @@ const BUSINESS_TABLES = [
   'documents',
   'supplier_payment_allocations',
   'supplier_payments',
+  'machine_hire_days',
+  'machine_hires',
   'delivery_items',
   'deliveries',
   'supplier_drivers',
@@ -164,6 +166,7 @@ const SEQUENCES = [
   'supplier_no_seq',
   'delivery_no_seq',
   'supplier_payment_no_seq',
+  'machine_hire_no_seq',
   'proposal_no_seq',
   'quotation_no_seq',
   'invoice_no_seq',
@@ -1574,18 +1577,18 @@ async function run(ds: DataSource, actor: Actor): Promise<void> {
   let spays = 0;
   for (const [name, s] of sup) {
     const bills = await suppliers.unpaidBills(ds, s.id);
-    const due = bills.filter((b) => b.deliveryDate <= ago(name === 'Galle Timber Depot' ? 60 : 14));
+    const due = bills.filter((b) => b.date <= ago(name === 'Galle Timber Depot' ? 60 : 14));
     // Pay in batches of up to three bills, a week after the last one.
     for (let i = 0; i < due.length; i += 3) {
       const batch = due.slice(i, i + 3);
       const amount = batch.reduce((a, b) => a + Number(b.balance), 0).toFixed(2);
-      const date = minDate(addDays(batch[batch.length - 1]!.deliveryDate, 7), TODAY);
+      const date = minDate(addDays(batch[batch.length - 1]!.date, 7), TODAY);
       const bank = Number(amount) > 50000;
       await suppliers.recordSupplierPayment(
         ds,
         supplierPaymentSchema.parse({
           supplierId: s.id,
-          paymentDate: maxDate(date, batch[batch.length - 1]!.deliveryDate),
+          paymentDate: maxDate(date, batch[batch.length - 1]!.date),
           amount,
           method: bank ? 'BANK_TRANSFER' : 'CASH',
           referenceNo: bank ? `TT${between(100000, 999999)}` : '',

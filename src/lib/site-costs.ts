@@ -5,6 +5,8 @@ import { money } from './site-money';
  * Site cost rules (agreed):
  * - Labour = pay runs as created + attendance not yet in a pay run, estimated at today's rates.
  * - Materials = recorded delivery bills (items), transport shown on its own.
+ * - Machine hire = what is owed for rented machines so far; a bought machine charged to a site
+ *   counts at its full price (Machine purchase).
  * - Machine repairs count against the site the machine was on that day; repairs at the
  *   store are company overhead.
  * - Budget: amber from 90% used, red once costs pass the budget.
@@ -23,6 +25,10 @@ export interface CostParts {
   materials: string;
   transport: string;
   repairs: string;
+  /** Rented machines: what is owed so far. */
+  machineHire: string;
+  /** Bought machines charged to this site at their full price. */
+  machinePurchase: string;
 }
 
 export interface MoneyIn {
@@ -62,7 +68,12 @@ export function summariseCosts(
   paidOut: string,
 ): SiteCostSummary {
   const labour = D(parts.labourInRuns).plus(D(parts.labourEstimated));
-  const total = labour.plus(D(parts.materials)).plus(D(parts.transport)).plus(D(parts.repairs));
+  const total = labour
+    .plus(D(parts.materials))
+    .plus(D(parts.transport))
+    .plus(D(parts.repairs))
+    .plus(D(parts.machineHire))
+    .plus(D(parts.machinePurchase));
   const hasBudget = !!budget && D(budget).gt(0);
   return {
     labourInRuns: money(D(parts.labourInRuns)),
@@ -70,6 +81,8 @@ export function summariseCosts(
     materials: money(D(parts.materials)),
     transport: money(D(parts.transport)),
     repairs: money(D(parts.repairs)),
+    machineHire: money(D(parts.machineHire)),
+    machinePurchase: money(D(parts.machinePurchase)),
     labour: money(labour),
     total: money(total),
     budget: hasBudget ? money(D(budget)) : null,

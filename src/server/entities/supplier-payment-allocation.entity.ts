@@ -9,12 +9,15 @@ import {
   type Relation,
 } from 'typeorm';
 import { Delivery } from './delivery.entity';
+import { MachineHire } from './machine-hire.entity';
 import { SupplierPayment } from './supplier-payment.entity';
 
-/** The part of a supplier payment that pays one delivery bill. */
+/** The part of a supplier payment that pays one bill: a delivery or a machine hire. */
 @Entity({ name: 'supplier_payment_allocations' })
 @Check('CHK_supplier_payment_allocations_amount', `"amount" > 0`)
+@Check('CHK_supplier_payment_allocations_bill', `("deliveryId" IS NULL) <> ("hireId" IS NULL)`)
 @Index('UQ_supplier_payment_allocations', ['paymentId', 'deliveryId'], { unique: true })
+@Index('UQ_supplier_payment_allocations_hire', ['paymentId', 'hireId'], { unique: true })
 export class SupplierPaymentAllocation {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -27,12 +30,20 @@ export class SupplierPaymentAllocation {
   payment: Relation<SupplierPayment>;
 
   @Index('IDX_supplier_payment_allocations_delivery')
-  @Column({ type: 'uuid' })
-  deliveryId: string;
+  @Column({ type: 'uuid', nullable: true })
+  deliveryId: string | null;
 
-  @ManyToOne(() => Delivery, { onDelete: 'RESTRICT' })
+  @ManyToOne(() => Delivery, { onDelete: 'RESTRICT', nullable: true })
   @JoinColumn({ name: 'deliveryId' })
-  delivery: Relation<Delivery>;
+  delivery: Relation<Delivery> | null;
+
+  @Index('IDX_supplier_payment_allocations_hire')
+  @Column({ type: 'uuid', nullable: true })
+  hireId: string | null;
+
+  @ManyToOne(() => MachineHire, { onDelete: 'RESTRICT', nullable: true })
+  @JoinColumn({ name: 'hireId' })
+  hire: Relation<MachineHire> | null;
 
   @Column({ type: 'numeric', precision: 14, scale: 2 })
   amount: string;

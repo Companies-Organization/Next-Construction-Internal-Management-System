@@ -17,7 +17,7 @@ export default async function EditMachinePage({ params }: { params: Promise<{ id
   const ds = await getDataSource();
   const machine = await getMachine(ds, id);
   if (!machine) notFound();
-  const options = await machineFormOptions(ds, machine.categoryId);
+  const options = await machineFormOptions(ds, machine.categoryId, machine.chargeSiteId);
   return (
     <>
       <PageHeader title={t.machines.editTitle(machine.machineNo)} subtitle={machine.name} />

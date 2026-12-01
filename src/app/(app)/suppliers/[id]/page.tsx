@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { t } from '@/lib/strings/en';
 import { requirePageRole } from '@/server/auth/require-role';
 import { getDataSource } from '@/server/db/data-source';
+import { supplierHires } from '@/server/services/machine-hire.service';
 import {
   getSupplier,
   getSupplierHistory,
@@ -19,11 +20,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
   const ds = await getDataSource();
-  const [supplier, history, drivers, payments] = await Promise.all([
+  const [supplier, history, drivers, payments, hires] = await Promise.all([
     getSupplier(ds, id),
     getSupplierHistory(ds, id),
     listDrivers(ds, id),
     listSupplierPayments(ds, id),
+    supplierHires(ds, id),
   ]);
   if (!supplier) notFound();
   return (
@@ -32,6 +34,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       history={history}
       drivers={drivers}
       payments={payments}
+      hires={hires}
     />
   );
 }

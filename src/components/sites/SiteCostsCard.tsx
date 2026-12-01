@@ -122,6 +122,8 @@ export function SiteCostsCard({
           <Line label={C.materials} value={c.materials} />
           <Line label={C.transport} value={c.transport} />
           <Line label={C.repairs} value={c.repairs} />
+          <Line label={C.machineHire} value={c.machineHire} />
+          <Line label={C.machinePurchase} value={c.machinePurchase} />
           <Line label={C.total} value={c.total} strong />
         </Box>
         <Box sx={{ bgcolor: 'background.paper', display: 'grid', gap: '1px' }}>

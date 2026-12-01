@@ -8,6 +8,7 @@ import { wagesOwed } from './payroll.service';
 import { countPendingRequests } from './payment-request.service';
 import { siteCosts } from './site-costs.service';
 import { countMachinesWaitingReturn } from './machine.service';
+import { supplierOwedTotals } from './supplier.service';
 
 const today = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' });
 const m2 = (v: string | number | null | undefined) => money(new Decimal(v ?? 0));
@@ -80,21 +81,14 @@ export async function getDashboard(ds: DataSource): Promise<Dashboard> {
     [day],
   ) as Promise<Dashboard['overdueStages']>;
 
-  const supplierQ = ds.query(
-    `SELECT COALESCE(SUM(x.owed), 0)::text AS owed, count(*) FILTER (WHERE x.owed > 0)::int AS suppliers FROM (
-       SELECT su.id,
-              COALESCE((SELECT SUM(d.total) FROM deliveries d
-                         WHERE d."supplierId" = su.id AND d.status = 'RECORDED' AND d."deletedAt" IS NULL), 0)
-            - COALESCE((SELECT SUM(p.amount) FROM supplier_payments p
-                         WHERE p."supplierId" = su.id AND p.status = 'RECORDED' AND p."deletedAt" IS NULL), 0) AS owed
-         FROM suppliers su WHERE su."deletedAt" IS NULL) x`,
-  ) as Promise<{ owed: string; suppliers: number }[]>;
+  const supplierQ = supplierOwedTotals(ds, day);
 
   const sites = await sitesQ;
-  const [costs, overdue, [supplier], owedWages] = await Promise.all([
+  const [costs, overdue, supplier, owedWages] = await Promise.all([
     siteCosts(
       ds,
       sites.map((s) => s.id),
+      day,
     ),
     overdueQ,
     supplierQ,
@@ -122,8 +116,8 @@ export async function getDashboard(ds: DataSource): Promise<Dashboard> {
       all.map((c) => (cmpMoney(c.outstanding, '0') > 0 ? c.outstanding : '0')),
     ),
     overdueStages: overdue.map((o) => ({ ...o, left: m2(o.left) })),
-    owedToSuppliers: m2(supplier?.owed),
-    suppliersOwed: supplier?.suppliers ?? 0,
+    owedToSuppliers: supplier.owed,
+    suppliersOwed: supplier.suppliers,
     wagesOwed: sumMoney(owedWages.map((w) => w.owed)),
     employeesOwed: owedWages.length,
     wagesLate: late,
