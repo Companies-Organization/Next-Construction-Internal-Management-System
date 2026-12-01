@@ -9,6 +9,7 @@ export const FILE_PURPOSES = [
   'SUPPLIER_BILL',
   'PROGRESS_PHOTO',
   'LETTERHEAD_LOGO',
+  'EXPENSE_BILL',
 ] as const;
 export type FilePurpose = (typeof FILE_PURPOSES)[number];
 
@@ -30,6 +31,10 @@ export const PURPOSE_RULES: Record<FilePurpose, { mimes: AllowedMime[]; maxBytes
     maxBytes: 5 * 1024 * 1024,
   },
   SUPPLIER_BILL: {
+    mimes: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],
+    maxBytes: 5 * 1024 * 1024,
+  },
+  EXPENSE_BILL: {
     mimes: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],
     maxBytes: 5 * 1024 * 1024,
   },

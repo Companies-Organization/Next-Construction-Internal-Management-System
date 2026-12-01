@@ -16,6 +16,7 @@ import type { BudgetLevel, SiteCostSummary } from '@/lib/site-costs';
 import { cmpMoney } from '@/lib/site-money';
 import { t } from '@/lib/strings/en';
 import { getSiteReportAction } from '@/app/(app)/sites/actions';
+import type { ExpenseTypeTotal } from '@/server/services/site-expense.service';
 import { downloadSiteReport } from './site-report';
 
 const C = t.siteCosts;
@@ -35,11 +36,13 @@ function Line({
   value,
   hint,
   strong,
+  indent,
 }: {
   label: string;
   value: string;
   hint?: string;
   strong?: boolean;
+  indent?: boolean;
 }) {
   return (
     <Box
@@ -52,7 +55,13 @@ function Line({
         borderColor: 'divider',
       }}
     >
-      <Typography sx={{ fontWeight: strong ? 600 : 400 }}>
+      <Typography
+        sx={{
+          fontWeight: strong ? 600 : 400,
+          pl: indent ? 2.5 : 0,
+          color: indent ? 'text.secondary' : undefined,
+        }}
+      >
         {label}
         {hint ? (
           <Typography component="span" variant="body2" color="text.secondary">
@@ -61,7 +70,9 @@ function Line({
           </Typography>
         ) : null}
       </Typography>
-      <Typography sx={{ fontWeight: strong ? 600 : 400 }}>
+      <Typography
+        sx={{ fontWeight: strong ? 600 : 400, color: indent ? 'text.secondary' : undefined }}
+      >
         <MoneyText value={value} />
       </Typography>
     </Box>
@@ -72,9 +83,12 @@ function Line({
 export function SiteCostsCard({
   site,
   costs: c,
+  expenseTotals = [],
 }: {
   site: { id: string; siteNo: string; name: string; clientName: string };
   costs: SiteCostSummary;
+  /** What the expenses were for; shown under the Expenses line. */
+  expenseTotals?: ExpenseTypeTotal[];
 }) {
   const notify = useNotify();
   const [busy, setBusy] = useState(false);
@@ -124,6 +138,10 @@ export function SiteCostsCard({
           <Line label={C.repairs} value={c.repairs} />
           <Line label={C.machineHire} value={c.machineHire} />
           <Line label={C.machinePurchase} value={c.machinePurchase} />
+          <Line label={C.expenses} value={c.expenses} />
+          {expenseTotals.map((e) => (
+            <Line key={e.typeId} label={e.typeName} value={e.total} indent />
+          ))}
           <Line label={C.total} value={c.total} strong />
         </Box>
         <Box sx={{ bgcolor: 'background.paper', display: 'grid', gap: '1px' }}>

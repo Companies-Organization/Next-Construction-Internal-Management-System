@@ -27,11 +27,12 @@ const report = (budget: string | null, budgetUsedPercent: number | null) =>
       repairs: '10000.00',
       machineHire: '30000.00',
       machinePurchase: '500000.00',
-      total: '625225.00',
+      expenses: '6200.00',
+      total: '631425.00',
       budget,
       budgetUsedPercent,
-      profit: '904775.00',
-      cash: '-23000.00',
+      profit: '898575.00',
+      cash: '-29200.00',
     },
     labourRuns: [run('PR-0001', 1), run('PR-0002', 2)],
     estimated: [
@@ -89,6 +90,45 @@ const report = (budget: string | null, budgetUsedPercent: number | null) =>
         machineName: 'Roller',
         purchaseDate: '2026-11-12',
         price: '500000.00',
+      },
+    ],
+    expensesByType: [
+      { typeId: 'a', typeName: 'Fuel', total: '5000.00' },
+      { typeId: 'b', typeName: 'Food & tea', total: '1200.00' },
+    ],
+    expenses: [
+      {
+        expenseNo: 'EXP-00001',
+        date: '2026-11-23',
+        typeName: 'Fuel',
+        amount: '5000.00',
+        method: 'CASH',
+        referenceNo: null,
+        notes: 'Diesel',
+        recordedByName: 'Kumari',
+        status: 'RECORDED',
+      },
+      {
+        expenseNo: 'EXP-00002',
+        date: '2026-11-24',
+        typeName: 'Food & tea',
+        amount: '1200.00',
+        method: 'BANK_TRANSFER',
+        referenceNo: 'TT-1',
+        notes: null,
+        recordedByName: null,
+        status: 'RECORDED',
+      },
+      {
+        expenseNo: 'EXP-00003',
+        date: '2026-11-25',
+        typeName: 'Fuel',
+        amount: '777.00',
+        method: 'CASH',
+        referenceNo: null,
+        notes: null,
+        recordedByName: 'Kumari',
+        status: 'VOIDED',
       },
     ],
     repairs: [
@@ -160,6 +200,7 @@ describe('site report', () => {
       Repairs: ['Amount'],
       'Machine hire': ['Rate', 'Cost so far', 'Paid', 'Owed'],
       'Machine purchase': ['Price'],
+      Expenses: ['Amount'],
     });
     expect(sheet(wb, 'Materials').getCell('H2').numFmt).toBe(MONEY);
   });
@@ -188,9 +229,12 @@ describe('site report', () => {
         ['Machine repairs', 10000],
         ['Machine hire', 30000],
         ['Machine purchase', 500000],
-        ['Total cost', 625225],
-        ['Estimated profit', 904775],
-        ['Cash position', -23000],
+        ['Expenses', 6200],
+        ['   Fuel', 5000],
+        ['   Food & tea', 1200],
+        ['Total cost', 631425],
+        ['Estimated profit', 898575],
+        ['Cash position', -29200],
       ],
     );
     // Paid days and amount for each pay run; paid days, OT hours and amount for the estimate.
@@ -204,9 +248,23 @@ describe('site report', () => {
     expect(numbers('Repairs')).toEqual([[5000]]);
     expect(numbers('Machine hire')).toEqual([[2500, 12, 30000, 10000, 20000]]);
     expect(numbers('Machine purchase')).toEqual([[500000]]);
+    expect(numbers('Expenses')).toEqual([[5000], [1200], [777]]);
   });
 
-  it('Machine hire and Machine purchase on the summary; Total cost row bold', async () => {
+  it('Expenses sheet lists every expense with who recorded it; voided rows are marked', async () => {
+    const ws = sheet(await build(), 'Expenses');
+    const rows: unknown[][] = [];
+    ws.eachRow((row, i) => {
+      if (i > 1) rows.push([row.getCell(1).value, row.getCell(8).value, row.getCell(9).value]);
+    });
+    expect(rows).toEqual([
+      ['EXP-00001', 'Kumari', 'Recorded'],
+      ['EXP-00002', 'System', 'Recorded'],
+      ['EXP-00003', 'Kumari', 'Voided'],
+    ]);
+  });
+
+  it('Machine hire, Machine purchase and Expenses on the summary; Total cost row bold', async () => {
     const ws = sheet(await build(), 'Summary');
     const bold: string[] = [];
     ws.eachRow((row, i) => {

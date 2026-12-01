@@ -29,6 +29,8 @@ export interface CostParts {
   machineHire: string;
   /** Bought machines charged to this site at their full price. */
   machinePurchase: string;
+  /** Site expenses (fuel, food, permits...): recorded and paid out at once. */
+  expenses: string;
 }
 
 export interface MoneyIn {
@@ -48,7 +50,7 @@ export interface SiteCostSummary extends CostParts {
   outstanding: string;
   /** totalDue − costs */
   profit: string;
-  /** Money actually paid out for this site (wages share, suppliers, repairs). */
+  /** Money actually paid out for this site (wages share, suppliers, hire, repairs, purchases, expenses). */
   paidOut: string;
   /** received − paidOut */
   cash: string;
@@ -73,7 +75,8 @@ export function summariseCosts(
     .plus(D(parts.transport))
     .plus(D(parts.repairs))
     .plus(D(parts.machineHire))
-    .plus(D(parts.machinePurchase));
+    .plus(D(parts.machinePurchase))
+    .plus(D(parts.expenses));
   const hasBudget = !!budget && D(budget).gt(0);
   return {
     labourInRuns: money(D(parts.labourInRuns)),
@@ -83,6 +86,7 @@ export function summariseCosts(
     repairs: money(D(parts.repairs)),
     machineHire: money(D(parts.machineHire)),
     machinePurchase: money(D(parts.machinePurchase)),
+    expenses: money(D(parts.expenses)),
     labour: money(labour),
     total: money(total),
     budget: hasBudget ? money(D(budget)) : null,

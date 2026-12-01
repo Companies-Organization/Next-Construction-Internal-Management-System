@@ -17,12 +17,18 @@ import {
   planTaskSchema,
   updatePlanTaskSchema,
 } from '@/lib/validation/site-plan';
+import {
+  expenseSchema,
+  updateExpenseSchema,
+  voidExpenseSchema,
+} from '@/lib/validation/site-expense';
 import { deleteProgressSchema } from '@/lib/validation/site-progress';
 import { actorFor } from '@/server/actions/actor';
 import { runAction } from '@/server/actions/safe-action';
 import { requireRole } from '@/server/auth/require-role';
 import { getDataSource } from '@/server/db/data-source';
 import * as costs from '@/server/services/site-costs.service';
+import * as expenses from '@/server/services/site-expense.service';
 import * as plan from '@/server/services/site-plan.service';
 import * as progress from '@/server/services/site-progress.service';
 import * as sites from '@/server/services/site.service';
@@ -160,6 +166,68 @@ export async function deleteProgressAction(raw: unknown): Promise<ActionResult<u
   return runAction(deleteProgressSchema, raw, async ({ id }) => {
     const actor = await actorFor(ROLES);
     await progress.deleteProgress(await getDataSource(), id, actor);
+    return undefined;
+  });
+}
+
+// ---------- Site expenses (Admin only; paid out at once, so they change costs and cash) ----------
+
+/** What changes when an expense changes: the site, the site list and the dashboard's budget flags. */
+function refreshExpenses(siteId: string) {
+  revalidatePath(`/sites/${siteId}`);
+  revalidatePath('/sites');
+  revalidatePath('/dashboard');
+}
+
+const siteExpensesQuery = listQuerySchema.extend({ siteId: z.uuid() });
+
+export async function listSiteExpensesAction(
+  raw: unknown,
+): Promise<ActionResult<ListResult<expenses.ExpenseRow>>> {
+  return runAction(siteExpensesQuery, raw, async ({ siteId, ...q }) => {
+    await requireRole(ROLES);
+    return expenses.listSiteExpenses(await getDataSource(), q, siteId);
+  });
+}
+
+export async function expenseFormOptionsAction(
+  raw: unknown,
+): Promise<ActionResult<expenses.ExpenseFormOptions>> {
+  return runAction(z.object({ currentTypeId: z.uuid().nullish() }), raw, async (input) => {
+    await requireRole(ROLES);
+    return expenses.expenseFormOptions(await getDataSource(), input.currentTypeId);
+  });
+}
+
+export async function createExpenseAction(
+  raw: unknown,
+): Promise<ActionResult<{ id: string; expenseNo: string }>> {
+  return runAction(expenseSchema, raw, async (input) => {
+    const actor = await actorFor(ROLES);
+    const saved = await expenses.createExpense(await getDataSource(), input, actor);
+    refreshExpenses(input.siteId);
+    return saved;
+  });
+}
+
+export async function updateExpenseAction(raw: unknown): Promise<ActionResult<undefined>> {
+  return runAction(updateExpenseSchema, raw, async (input) => {
+    const actor = await actorFor(ROLES);
+    await expenses.updateExpense(await getDataSource(), input, actor);
+    revalidatePath('/sites/[id]', 'page');
+    revalidatePath('/sites');
+    revalidatePath('/dashboard');
+    return undefined;
+  });
+}
+
+export async function voidExpenseAction(raw: unknown): Promise<ActionResult<undefined>> {
+  return runAction(voidExpenseSchema, raw, async ({ id, reason }) => {
+    const actor = await actorFor(ROLES);
+    await expenses.voidExpense(await getDataSource(), id, reason, actor);
+    revalidatePath('/sites/[id]', 'page');
+    revalidatePath('/sites');
+    revalidatePath('/dashboard');
     return undefined;
   });
 }

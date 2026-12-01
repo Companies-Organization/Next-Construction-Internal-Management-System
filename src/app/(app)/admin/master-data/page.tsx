@@ -8,7 +8,7 @@ import { ListsGrid } from './ListsGrid';
 
 export const metadata: Metadata = { title: t.lists.title };
 
-/** Master data: one place for the six lookup lists, instead of six menu items (owner, 2026-11-29). */
+/** Master data: one place for the seven lookup lists, instead of seven menu items (owner, 2026-11-29). */
 export default async function ListsPage() {
   await requirePageRole(['ADMIN']);
   const counts = await listCounts(await getDataSource());

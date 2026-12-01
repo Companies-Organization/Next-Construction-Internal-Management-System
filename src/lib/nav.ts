@@ -39,7 +39,8 @@ export type ListIcon =
   | 'machineCategories'
   | 'supplierTypes'
   | 'materials'
-  | 'contractTypes';
+  | 'contractTypes'
+  | 'expenseTypes';
 
 /** The lookup lists, reached from the Master data page instead of the menu (owner, 2026-11-29). */
 export const LISTS: { href: string; label: string; icon: ListIcon }[] = [
@@ -49,6 +50,7 @@ export const LISTS: { href: string; label: string; icon: ListIcon }[] = [
   { href: '/admin/supplier-types', label: t.nav.supplierTypes, icon: 'supplierTypes' },
   { href: '/admin/materials', label: t.nav.materials, icon: 'materials' },
   { href: '/admin/contract-types', label: t.nav.contractTypes, icon: 'contractTypes' },
+  { href: '/admin/expense-types', label: t.nav.expenseTypes, icon: 'expenseTypes' },
 ];
 
 export const LISTS_HREF = '/admin/master-data';

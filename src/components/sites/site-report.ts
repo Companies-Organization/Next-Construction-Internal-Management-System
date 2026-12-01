@@ -51,6 +51,8 @@ export async function buildSiteReport(site: ReportSite, r: SiteReport) {
       [C.repairs, n(c.repairs)],
       [C.machineHire, n(c.machineHire)],
       [C.machinePurchase, n(c.machinePurchase)],
+      [C.expenses, n(c.expenses)],
+      ...r.expensesByType.map((e) => [`   ${e.typeName}`, n(e.total)]),
       [C.total, n(c.total)],
       [],
       [C.budget, c.budget ? n(c.budget) : null],
@@ -200,6 +202,32 @@ export async function buildSiteReport(site: ReportSite, r: SiteReport) {
       `${p.machineNo} ${p.machineName}`,
       formatDate(p.purchaseDate),
       n(p.price),
+    ]),
+  );
+
+  sheet(
+    C.sheets.expenses,
+    [
+      { header: R.expenseNo, width: 12 },
+      { header: R.date, width: 12 },
+      { header: R.type, width: 24 },
+      { header: R.amount, width: 16, money: true },
+      { header: R.method, width: 14 },
+      { header: R.reference, width: 18 },
+      { header: R.note, width: 30 },
+      { header: R.recordedBy, width: 20 },
+      { header: R.status, width: 12 },
+    ],
+    r.expenses.map((e) => [
+      e.expenseNo,
+      formatDate(e.date),
+      e.typeName,
+      n(e.amount),
+      t.siteExpenses.methods[e.method],
+      e.referenceNo,
+      e.notes,
+      e.recordedByName ?? t.siteAudit.system,
+      e.status === 'VOIDED' ? t.siteExpenses.statuses.VOIDED : t.siteExpenses.statuses.RECORDED,
     ]),
   );
 

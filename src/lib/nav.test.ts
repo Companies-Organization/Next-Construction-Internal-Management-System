@@ -70,7 +70,7 @@ describe('navForRole', () => {
   });
 });
 
-describe('Master data (owner, 2026-11-29: one menu item for the six lookup lists)', () => {
+describe('Master data (owner, 2026-11-29: one menu item for the seven lookup lists)', () => {
   const admin = () =>
     navForRole('ADMIN')
       .find((s) => s.label === 'Administration')
@@ -85,7 +85,7 @@ describe('Master data (owner, 2026-11-29: one menu item for the six lookup lists
     ]);
   });
 
-  it('lists the six lookup pages on the Master data page, none in the menu', () => {
+  it('lists the seven lookup pages on the Master data page, none in the menu', () => {
     expect(LISTS.map((l) => l.href)).toEqual([
       '/admin/employee-types',
       '/admin/site-work-types',
@@ -93,6 +93,7 @@ describe('Master data (owner, 2026-11-29: one menu item for the six lookup lists
       '/admin/supplier-types',
       '/admin/materials',
       '/admin/contract-types',
+      '/admin/expense-types',
     ]);
     const inMenu = NAV.flatMap((s) => s.items.map((i) => i.href));
     for (const l of LISTS) expect(inMenu).not.toContain(l.href);

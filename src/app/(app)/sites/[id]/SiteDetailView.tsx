@@ -55,7 +55,10 @@ import { PlanPanel } from '@/components/site-work/PlanPanel';
 import { ProgressPanel } from '@/components/site-work/ProgressPanel';
 import type { PlanTaskView } from '@/server/services/site-plan.service';
 import type { ProgressView } from '@/server/services/site-progress.service';
+import { AuditReportButton } from '@/components/sites/AuditReportDialog';
 import { SiteCostsCard } from '@/components/sites/SiteCostsCard';
+import { SiteExpenses } from '@/components/sites/SiteExpenses';
+import type { ExpenseTypeTotal } from '@/server/services/site-expense.service';
 import type { SiteCostSummary } from '@/lib/site-costs';
 import { SiteMaterials } from '@/components/suppliers/SiteMaterials';
 import { SiteWorkers, type AssignableEmployee } from '@/components/attendance/SiteWorkers';
@@ -82,6 +85,7 @@ type TabKey =
   | 'progress'
   | 'payments'
   | 'extra'
+  | 'expenses'
   | 'history';
 
 function Stat({
@@ -415,6 +419,7 @@ function PaymentsTab({
 const historyLabel = (field: string) =>
   S.history[field] ??
   t.workforce.history[field] ??
+  t.siteExpenses.history[field] ??
   (S.fields as Record<string, string>)[field] ??
   (field === 'addressLine' ? S.fields.address : field);
 const historyValue = (field: string, v: unknown): string | undefined => {
@@ -435,6 +440,8 @@ export function SiteDetailView({
   hires,
   planTasks,
   progress,
+  expenseTotals,
+  expenseTypeOptions,
   today,
 }: {
   site: SiteDetail;
@@ -446,6 +453,8 @@ export function SiteDetailView({
   hires: HireRow[];
   planTasks: PlanTaskView[];
   progress: ProgressView[];
+  expenseTotals: ExpenseTypeTotal[];
+  expenseTypeOptions: { value: string; label: string }[];
   /** The Colombo date, from the server. */
   today: string;
 }) {
@@ -547,6 +556,7 @@ export function SiteDetailView({
                 {S.openMap}
               </Button>
             ) : null}
+            <AuditReportButton siteId={site.id} siteNo={site.siteNo} />
             <Button
               variant="outlined"
               color="error"
@@ -585,6 +595,7 @@ export function SiteDetailView({
           <Tab value="plan" label={S.tabs.plan} />
           <Tab value="payments" label={S.tabs.payments} />
           <Tab value="extra" label={`${S.tabs.extra} (${site.variations.length})`} />
+          <Tab value="expenses" label={t.siteExpenses.tab} />
           <Tab value="history" label={`${S.tabs.history} (${history.length})`} />
         </Tabs>
       </Card>
@@ -600,6 +611,7 @@ export function SiteDetailView({
               clientName: site.client.name,
             }}
             costs={costs}
+            expenseTotals={expenseTotals}
           />
           <Box
             sx={{
@@ -898,6 +910,15 @@ export function SiteDetailView({
             <EmptyState title={S.extra.empty} />
           )}
         </Card>
+      ) : null}
+
+      {tab === 'expenses' ? (
+        <SiteExpenses
+          siteId={site.id}
+          siteNo={site.siteNo}
+          totals={expenseTotals}
+          typeOptions={expenseTypeOptions}
+        />
       ) : null}
 
       {tab === 'history' ? (

@@ -144,6 +144,7 @@ const BUSINESS_TABLES = [
   'machine_status_events',
   'machine_movements',
   'machines',
+  'site_expenses',
   'client_payments',
   'site_payment_stages',
   'site_variations',
@@ -167,6 +168,7 @@ const SEQUENCES = [
   'delivery_no_seq',
   'supplier_payment_no_seq',
   'machine_hire_no_seq',
+  'site_expense_no_seq',
   'proposal_no_seq',
   'quotation_no_seq',
   'invoice_no_seq',
@@ -190,7 +192,7 @@ async function guardOrReset(ds: DataSource, reset: boolean): Promise<void> {
     // History of the deleted records goes too; user and list history stays.
     await em.query(
       `DELETE FROM audit_logs WHERE "entityType" NOT IN
-         ('User', 'EmployeeType', 'SiteWorkType', 'ContractType', 'MachineCategory', 'SupplierType', 'Material')`,
+         ('User', 'EmployeeType', 'SiteWorkType', 'ContractType', 'MachineCategory', 'SupplierType', 'ExpenseType', 'Material')`,
     );
     for (const s of SEQUENCES) await em.query(`SELECT setval('${s}', 1, false)`);
   });

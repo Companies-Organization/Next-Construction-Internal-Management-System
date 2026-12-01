@@ -1,10 +1,13 @@
 import 'server-only';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import type { DataSource, EntityManager } from 'typeorm';
 import type { Letterhead } from '@/lib/documents';
 import { t } from '@/lib/strings/en';
 import type { CompanyProfileData } from '@/lib/validation/document';
 import { AppError } from '@/server/auth/errors';
-import { CompanyProfile } from '@/server/entities';
+import { CompanyProfile, StoredFile } from '@/server/entities';
+import { MissingFileError, storage } from '@/server/storage/storage';
 import { diff, recordAudit, sanitize } from './audit.service';
 import { isUniqueViolation } from './db-errors';
 import { assertFilesExist } from './file.service';
@@ -61,6 +64,44 @@ export const toLetterhead = (p: CompanyProfileDto): Letterhead => ({
   bankDetails: p.bankDetails,
   footer: p.footer,
 });
+
+/** A logo ready for the PDF, or none. */
+export type PdfLogo = { data: Buffer; format: 'png' | 'jpg' } | null;
+
+/** The app's own logo mark, printed when no logo was uploaded to the letterhead. */
+async function builtInLogo(): Promise<PdfLogo> {
+  try {
+    const data = await readFile(path.join(process.cwd(), 'public', 'brand', 'mark.png'));
+    return { data, format: 'png' };
+  } catch {
+    return null;
+  }
+}
+
+export async function loadLogo(ds: DataSource, fileId: string | null): Promise<PdfLogo> {
+  if (!fileId) return builtInLogo();
+  const file = await ds.getRepository(StoredFile).findOne({ where: { id: fileId } });
+  if (!file) return builtInLogo();
+  try {
+    const data = await storage().get(file.storageKey);
+    return { data, format: file.mimeType === 'image/png' ? 'png' : 'jpg' };
+  } catch (err) {
+    // A missing file is expected (e.g. a fresh S3 bucket); anything else, like a bad S3 key, is logged.
+    if (!(err instanceof MissingFileError)) console.error('[pdf] letterhead logo read failed', err);
+    return builtInLogo();
+  }
+}
+
+/**
+ * The current letterhead and logo, for a report printed today (not an issued document, which
+ * keeps its own copy). Without a profile it prints the company name and the app's own mark.
+ */
+export async function letterheadForPdf(
+  ds: DataSource,
+): Promise<{ letterhead: Letterhead; logo: PdfLogo }> {
+  const profile = (await getCompanyProfile(ds)) ?? FALLBACK_LETTERHEAD;
+  return { letterhead: toLetterhead(profile), logo: await loadLogo(ds, profile.logoFileId) };
+}
 
 export async function saveCompanyProfile(
   ds: DataSource,

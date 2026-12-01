@@ -6,6 +6,7 @@ import EngineeringOutlined from '@mui/icons-material/EngineeringOutlined';
 import Inventory2Outlined from '@mui/icons-material/Inventory2Outlined';
 import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
 import PrecisionManufacturingOutlined from '@mui/icons-material/PrecisionManufacturingOutlined';
+import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import CardActionArea from '@mui/material/CardActionArea';
@@ -25,9 +26,10 @@ const ICONS: Record<ListIcon, ReactNode> = {
   supplierTypes: <LocalShippingOutlined />,
   materials: <Inventory2Outlined />,
   contractTypes: <AssignmentOutlined />,
+  expenseTypes: <ReceiptLongOutlined />,
 };
 
-/** The six lookup lists as cards, each with its item count. */
+/** The seven lookup lists as cards, each with its item count. */
 export function ListsGrid({ counts }: { counts: ListCounts }) {
   return (
     <Box

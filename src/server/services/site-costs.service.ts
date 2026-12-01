@@ -7,6 +7,7 @@ import { summariseCosts, wagePaidShare, type SiteCostSummary } from '@/lib/site-
 import { money, sumMoney } from '@/lib/site-money';
 import { colomboToday } from '@/lib/site-plan';
 import { hireChargeSql } from './machine-hire.sql';
+import { liveLineSql, livePurchaseSql, liveRepairSql, recordedSql } from './site-money.sql';
 
 type Db = DataSource | EntityManager;
 const m2 = (v: string | number | null | undefined) => money(new Decimal(v ?? 0));
@@ -42,6 +43,7 @@ export async function siteCosts(
     hires,
     hirePaid,
     purchases,
+    expenses,
   ] = await Promise.all([
     db.query(
       `SELECT "siteId", SUM(amount)::text AS v FROM site_variations
@@ -50,13 +52,13 @@ export async function siteCosts(
     ),
     db.query(
       `SELECT "siteId", SUM(amount)::text AS v FROM client_payments
-          WHERE "siteId" = ANY($1) AND status = 'RECORDED' AND "deletedAt" IS NULL GROUP BY "siteId"`,
+          WHERE "siteId" = ANY($1) AND ${recordedSql('client_payments')} GROUP BY "siteId"`,
       ids,
     ),
     db.query(
       `SELECT ls."siteId", SUM(ls.amount)::text AS v
            FROM pay_run_line_sites ls JOIN pay_run_lines l ON l.id = ls."lineId"
-          WHERE ls."siteId" = ANY($1) AND ls."deletedAt" IS NULL AND NOT l.cancelled AND l."deletedAt" IS NULL
+          WHERE ls."siteId" = ANY($1) AND ${liveLineSql('ls', 'l')}
           GROUP BY ls."siteId"`,
       ids,
     ),
@@ -64,16 +66,16 @@ export async function siteCosts(
       `SELECT ls."siteId", ls.amount::text AS "siteAmount", l."grossPay"::text AS gross,
                 l."advanceDeduction"::text AS advance,
                 COALESCE((SELECT SUM(p.amount) FROM wage_payments p
-                           WHERE p."lineId" = l.id AND p.status = 'RECORDED' AND p."deletedAt" IS NULL), 0)::text AS paid
+                           WHERE p."lineId" = l.id AND ${recordedSql('p')}), 0)::text AS paid
            FROM pay_run_line_sites ls JOIN pay_run_lines l ON l.id = ls."lineId"
-          WHERE ls."siteId" = ANY($1) AND ls."deletedAt" IS NULL AND NOT l.cancelled AND l."deletedAt" IS NULL`,
+          WHERE ls."siteId" = ANY($1) AND ${liveLineSql('ls', 'l')}`,
       ids,
     ) as Promise<
       { siteId: string; siteAmount: string; gross: string; advance: string; paid: string }[]
     >,
     db.query(
       `SELECT "siteId", SUM("itemsTotal")::text AS items, SUM("transportCharge")::text AS transport
-           FROM deliveries WHERE "siteId" = ANY($1) AND status = 'RECORDED' AND "deletedAt" IS NULL
+           FROM deliveries WHERE "siteId" = ANY($1) AND ${recordedSql('deliveries')}
           GROUP BY "siteId"`,
       ids,
     ) as Promise<{ siteId: string; items: string; transport: string }[]>,
@@ -82,21 +84,20 @@ export async function siteCosts(
            FROM supplier_payment_allocations a
            JOIN supplier_payments p ON p.id = a."paymentId"
            JOIN deliveries d ON d.id = a."deliveryId"
-          WHERE d."siteId" = ANY($1) AND p.status = 'RECORDED' AND p."deletedAt" IS NULL
-            AND d.status = 'RECORDED' AND d."deletedAt" IS NULL
+          WHERE d."siteId" = ANY($1) AND ${recordedSql('p')} AND ${recordedSql('d')}
           GROUP BY d."siteId"`,
       ids,
     ),
     // Repairs and services count for the site chosen when they were recorded.
     db.query(
       `SELECT "siteId", SUM(cost)::text AS v FROM machine_maintenance
-          WHERE "siteId" = ANY($1) AND "deletedAt" IS NULL GROUP BY "siteId"`,
+          WHERE "siteId" = ANY($1) AND ${liveRepairSql('machine_maintenance')} GROUP BY "siteId"`,
       ids,
     ),
     // Rented machines: what is owed so far (days ticked, days on site, or the fixed amount).
     db.query(
       `SELECT h."siteId", SUM(${hireChargeSql('h', day)})::text AS v FROM machine_hires h
-          WHERE h."siteId" = ANY($1) AND h.status = 'RECORDED' AND h."deletedAt" IS NULL
+          WHERE h."siteId" = ANY($1) AND ${recordedSql('h')}
           GROUP BY h."siteId"`,
       ids,
     ),
@@ -105,15 +106,20 @@ export async function siteCosts(
            FROM supplier_payment_allocations a
            JOIN supplier_payments p ON p.id = a."paymentId"
            JOIN machine_hires h ON h.id = a."hireId"
-          WHERE h."siteId" = ANY($1) AND p.status = 'RECORDED' AND p."deletedAt" IS NULL
-            AND h.status = 'RECORDED' AND h."deletedAt" IS NULL
+          WHERE h."siteId" = ANY($1) AND ${recordedSql('p')} AND ${recordedSql('h')}
           GROUP BY h."siteId"`,
       ids,
     ),
     // A bought machine charged to a site counts at its full purchase price.
     db.query(
       `SELECT "chargeSiteId" AS "siteId", SUM("purchasePrice")::text AS v FROM machines
-          WHERE "chargeSiteId" = ANY($1) AND "deletedAt" IS NULL GROUP BY "chargeSiteId"`,
+          WHERE "chargeSiteId" = ANY($1) AND ${livePurchaseSql('machines')} GROUP BY "chargeSiteId"`,
+      ids,
+    ),
+    // Site expenses are paid out at once.
+    db.query(
+      `SELECT "siteId", SUM(amount)::text AS v FROM site_expenses
+          WHERE "siteId" = ANY($1) AND ${recordedSql('site_expenses')} GROUP BY "siteId"`,
       ids,
     ),
   ]);
@@ -127,6 +133,7 @@ export async function siteCosts(
   const hireMap = bySite(hires as { siteId: string; v: string }[]);
   const hirePaidMap = bySite(hirePaid as { siteId: string; v: string }[]);
   const purchaseMap = bySite(purchases as { siteId: string; v: string }[]);
+  const expenseMap = bySite(expenses as { siteId: string; v: string }[]);
   const matMap = new Map(materials.map((r) => [r.siteId, r]));
 
   for (const s of sites) {
@@ -147,19 +154,21 @@ export async function siteCosts(
           repairs: repairsCost,
           machineHire: m2(hireMap.get(s.id)),
           machinePurchase: m2(purchaseMap.get(s.id)),
+          expenses: m2(expenseMap.get(s.id)),
         },
         {
           totalDue: sumMoney([s.contractValue, varMap.get(s.id) ?? '0']),
           received: m2(recMap.get(s.id)),
         },
         s.budget,
-        // Repairs and machine purchases have no separate payment record, so they count as paid.
+        // Repairs, machine purchases and expenses have no separate payment record, so they count as paid.
         sumMoney([
           wages,
           m2(supMap.get(s.id)),
           m2(hirePaidMap.get(s.id)),
           repairsCost,
           m2(purchaseMap.get(s.id)),
+          m2(expenseMap.get(s.id)),
         ]),
       ),
     );
@@ -266,18 +275,31 @@ export async function getSiteReport(ds: DataSource, siteId: string) {
   const { listDeliveries } = await import('./supplier.service');
   const { listPayments } = await import('./site.service');
   const { siteHires } = await import('./machine-hire.service');
+  const { siteExpenses, siteExpenseTotals } = await import('./site-expense.service');
   const q = { pageIndex: 0, pageSize: 5000, sorting: [], globalFilter: '' };
-  const [costs, labour, estimated, deliveries, payments, repairs, hires, purchases] =
-    await Promise.all([
-      siteCosts(ds, [siteId]),
-      siteLabourCost(ds, siteId),
-      estimatedLabourRows(ds, [siteId]),
-      listDeliveries(ds, { ...q, columnFilters: [{ id: 'siteId', value: [siteId] }] }),
-      listPayments(ds, { ...q, columnFilters: [] }, { siteId }),
-      siteRepairs(ds, siteId),
-      siteHires(ds, siteId),
-      siteMachinePurchases(ds, siteId),
-    ]);
+  const [
+    costs,
+    labour,
+    estimated,
+    deliveries,
+    payments,
+    repairs,
+    hires,
+    purchases,
+    expenses,
+    expensesByType,
+  ] = await Promise.all([
+    siteCosts(ds, [siteId]),
+    siteLabourCost(ds, siteId),
+    estimatedLabourRows(ds, [siteId]),
+    listDeliveries(ds, { ...q, columnFilters: [{ id: 'siteId', value: [siteId] }] }),
+    listPayments(ds, { ...q, columnFilters: [] }, { siteId }),
+    siteRepairs(ds, siteId),
+    siteHires(ds, siteId),
+    siteMachinePurchases(ds, siteId),
+    siteExpenses(ds, siteId),
+    siteExpenseTotals(ds, siteId),
+  ]);
   return {
     costs: costs.get(siteId)!,
     labourRuns: labour.runs,
@@ -287,6 +309,8 @@ export async function getSiteReport(ds: DataSource, siteId: string) {
     repairs: repairs.map((r) => ({ ...r, cost: m2(r.cost) })),
     hires,
     purchases,
+    expenses,
+    expensesByType,
   };
 }
 export type SiteReport = Awaited<ReturnType<typeof getSiteReport>>;

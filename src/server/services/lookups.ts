@@ -3,6 +3,7 @@ import { MATERIAL_UNITS } from '@/lib/suppliers';
 import {
   ContractType,
   EmployeeType,
+  ExpenseType,
   MachineCategory,
   Material,
   SiteWorkType,
@@ -62,4 +63,13 @@ export const MATERIALS: LookupDef = {
   choiceColumn: 'unit',
   choices: MATERIAL_UNITS,
   choiceRequiredMessage: 'Choose the unit',
+};
+
+export const EXPENSE_TYPES: LookupDef = {
+  entity: ExpenseType,
+  entityType: 'ExpenseType',
+  table: 'expense_types',
+  // Voided expenses are records too, so they count.
+  usageSql: `SELECT count(*) FROM site_expenses WHERE "typeId" = $1 AND "deletedAt" IS NULL`,
+  inUseMessage: 'This type is used by site expenses. Archive it instead.',
 };

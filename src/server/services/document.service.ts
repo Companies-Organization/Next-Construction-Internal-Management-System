@@ -1,6 +1,4 @@
 import 'server-only';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import type { DataSource, EntityManager } from 'typeorm';
 import { clientDisplayName } from '@/lib/clients';
 import {
@@ -22,10 +20,15 @@ import { t } from '@/lib/strings/en';
 import type { DocumentData, UpdateDocumentData } from '@/lib/validation/document';
 import type { ParsedListQuery } from '@/lib/validation/list-query';
 import { AppError } from '@/server/auth/errors';
-import { DocumentLine, SalesDocument, StoredFile } from '@/server/entities';
-import { MissingFileError, storage } from '@/server/storage/storage';
+import { DocumentLine, SalesDocument } from '@/server/entities';
 import { diff, getEntitiesHistory, recordAudit, type HistoryEntry } from './audit.service';
-import { FALLBACK_LETTERHEAD, getCompanyProfile, toLetterhead } from './company-profile.service';
+import {
+  FALLBACK_LETTERHEAD,
+  getCompanyProfile,
+  loadLogo,
+  toLetterhead,
+  type PdfLogo,
+} from './company-profile.service';
 import { isUniqueViolation } from './db-errors';
 import { dateRangeFilter, filterValues, likePattern } from './list-helpers';
 import { siteMoney } from './site.service';
@@ -882,32 +885,8 @@ export interface DocumentPdfData {
   status: DocumentStatus;
   view: DocumentView;
   letterhead: Letterhead;
-  logo: { data: Buffer; format: 'png' | 'jpg' } | null;
+  logo: PdfLogo;
   fileName: string;
-}
-
-/** The app's own logo mark, printed when no logo was uploaded to the letterhead. */
-async function builtInLogo(): Promise<DocumentPdfData['logo']> {
-  try {
-    const data = await readFile(path.join(process.cwd(), 'public', 'brand', 'mark.png'));
-    return { data, format: 'png' };
-  } catch {
-    return null;
-  }
-}
-
-async function loadLogo(ds: DataSource, fileId: string | null): Promise<DocumentPdfData['logo']> {
-  if (!fileId) return builtInLogo();
-  const file = await ds.getRepository(StoredFile).findOne({ where: { id: fileId } });
-  if (!file) return builtInLogo();
-  try {
-    const data = await storage().get(file.storageKey);
-    return { data, format: file.mimeType === 'image/png' ? 'png' : 'jpg' };
-  } catch (err) {
-    // A missing file is expected (e.g. a fresh S3 bucket); anything else, like a bad S3 key, is logged.
-    if (!(err instanceof MissingFileError)) console.error('[pdf] letterhead logo read failed', err);
-    return builtInLogo();
-  }
 }
 
 export async function documentForPdf(ds: DataSource, id: string): Promise<DocumentPdfData | null> {

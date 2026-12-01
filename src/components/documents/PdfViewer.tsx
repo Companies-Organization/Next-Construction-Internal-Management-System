@@ -26,15 +26,23 @@ const S = t.documents;
 const nameFrom = (header: string | null): string =>
   /filename="([^"]+)"/.exec(header ?? '')?.[1] ?? 'document.pdf';
 
+/** A refusal the server explained; its text is shown to the person. */
+class ServerMessage extends Error {
+  constructor(message: string | null) {
+    super(message ?? '');
+  }
+}
+
 type Pdf = { blob: Blob; fileName: string };
-type State = { status: 'loading' } | { status: 'error' } | ({ status: 'ready' } & Pdf);
+type State =
+  { status: 'loading' } | { status: 'error'; message: string | null } | ({ status: 'ready' } & Pdf);
 
 /**
  * Fetches the PDF with `apiFetch` (it renews an expired sign-in and retries) and keeps the file
  * in memory for the frame and the download. The result is kept with the id it belongs to, so
  * another id reads as loading.
  */
-function usePdf(id: string | null): State {
+function usePdf(id: string | null, src?: string): State {
   const [result, setResult] = useState<{ id: string; state: State } | null>(null);
   useEffect(() => {
     if (!id) return;
@@ -42,16 +50,20 @@ function usePdf(id: string | null): State {
     void (async () => {
       let state: State;
       try {
-        const res = await apiFetch(`/api/documents/${id}/pdf`);
-        if (!res.ok) throw new Error();
+        const res = await apiFetch(src ?? `/api/documents/${id}/pdf`);
+        if (!res.ok) {
+          // The server's own words (for example "the audit figures do not match") are shown as they are.
+          const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+          throw new ServerMessage(typeof body?.error === 'string' ? body.error : null);
+        }
         const blob = new Blob([await res.blob()], { type: 'application/pdf' });
         state = {
           status: 'ready',
           blob,
           fileName: nameFrom(res.headers.get('content-disposition')),
         };
-      } catch {
-        state = { status: 'error' };
+      } catch (err) {
+        state = { status: 'error', message: err instanceof ServerMessage ? err.message : null };
       }
       if (!cancelled) setResult({ id, state });
     })();
@@ -59,7 +71,7 @@ function usePdf(id: string | null): State {
       cancelled = true;
       setResult(null);
     };
-  }, [id]);
+  }, [id, src]);
   return result && result.id === id ? result.state : { status: 'loading' };
 }
 
@@ -121,18 +133,21 @@ export function PdfViewerDialog({
   title,
   onClose,
   showOpen = false,
+  src,
 }: {
   /** The document to show; null keeps the dialog closed. */
   id: string | null;
   title: string;
   onClose: () => void;
   showOpen?: boolean;
+  /** Another PDF address (for example a site audit); without it the document's own PDF is shown. */
+  src?: string;
 }) {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
   const router = useRouter();
   const titleId = useId();
-  const pdf = usePdf(id);
+  const pdf = usePdf(id, src);
   const frame = useRef<HTMLIFrameElement>(null);
   const [zoom, setZoom] = useState<Zoom>('fit');
   const frameUrl = useFrameUrls(pdf, zoom);
@@ -260,7 +275,7 @@ export function PdfViewerDialog({
           />
         ) : pdf.status === 'error' ? (
           <Alert severity="error" sx={{ m: 2.5, alignSelf: 'flex-start', flex: 1 }}>
-            {S.downloadFailed}
+            {pdf.message || S.downloadFailed}
           </Alert>
         ) : (
           <Box sx={{ m: 'auto', textAlign: 'center' }}>

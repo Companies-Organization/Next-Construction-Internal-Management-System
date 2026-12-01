@@ -1,3 +1,4 @@
+import { AddSiteExpenses1796091878705 } from './1796091878705-AddSiteExpenses';
 import { AddMachineHire1796031629558 } from './1796031629558-AddMachineHire';
 import { AddDocuments1795885748048 } from './1795885748048-AddDocuments';
 import { AddSitePlanAndProgress1795863300387 } from './1795863300387-AddSitePlanAndProgress';
@@ -30,4 +31,5 @@ export const migrations = [
   AddSitePlanAndProgress1795863300387,
   AddDocuments1795885748048,
   AddMachineHire1796031629558,
+  AddSiteExpenses1796091878705,
 ];

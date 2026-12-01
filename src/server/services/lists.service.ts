@@ -10,6 +10,7 @@ const TABLES: Record<ListIcon, string> = {
   supplierTypes: 'supplier_types',
   materials: 'materials',
   contractTypes: 'contract_types',
+  expenseTypes: 'expense_types',
 };
 
 export type ListCounts = Record<ListIcon, { total: number; inUse: number }>;

@@ -6,6 +6,7 @@ import { getDataSource } from '@/server/db/data-source';
 import { siteHires } from '@/server/services/machine-hire.service';
 import { listMachines } from '@/server/services/machine.service';
 import { siteCosts } from '@/server/services/site-costs.service';
+import { expenseFormOptions, siteExpenseTotals } from '@/server/services/site-expense.service';
 import { colomboToday } from '@/lib/site-plan';
 import { listPlanTasks } from '@/server/services/site-plan.service';
 import { listProgress } from '@/server/services/site-progress.service';
@@ -20,22 +21,35 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
   const ds = await getDataSource();
-  const [site, history, machines, assignments, employees, costs, hires, planTasks, progress] =
-    await Promise.all([
-      getSite(ds, id),
-      getSiteHistory(ds, id),
-      listMachines(
-        ds,
-        { pageIndex: 0, pageSize: 500, sorting: [{ id: 'name', desc: false }] },
-        { siteId: id },
-      ),
-      listSiteAssignments(ds, id),
-      assignableEmployees(ds),
-      siteCosts(ds, [id]),
-      siteHires(ds, id),
-      listPlanTasks(ds, id),
-      listProgress(ds, id),
-    ]);
+  const [
+    site,
+    history,
+    machines,
+    assignments,
+    employees,
+    costs,
+    hires,
+    planTasks,
+    progress,
+    expenseTotals,
+    expenseTypes,
+  ] = await Promise.all([
+    getSite(ds, id),
+    getSiteHistory(ds, id),
+    listMachines(
+      ds,
+      { pageIndex: 0, pageSize: 500, sorting: [{ id: 'name', desc: false }] },
+      { siteId: id },
+    ),
+    listSiteAssignments(ds, id),
+    assignableEmployees(ds),
+    siteCosts(ds, [id]),
+    siteHires(ds, id),
+    listPlanTasks(ds, id),
+    listProgress(ds, id),
+    siteExpenseTotals(ds, id),
+    expenseFormOptions(ds, null, true),
+  ]);
   if (!site) notFound();
   return (
     <SiteDetailView
@@ -48,6 +62,8 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
       hires={hires}
       planTasks={planTasks}
       progress={progress}
+      expenseTotals={expenseTotals}
+      expenseTypeOptions={expenseTypes.types}
       today={colomboToday()}
     />
   );

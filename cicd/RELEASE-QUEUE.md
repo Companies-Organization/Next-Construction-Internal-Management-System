@@ -20,6 +20,20 @@ Entry format:
 
 <!-- Entries go below, newest first. -->
 
+## 2026-12-01 Site expenses and the site audit report (PDF) (size L)
+
+- Work folder: .claude/work/2026-11-30-site-expenses-audit/
+- Files: site-expenses (lib, validation, service, Expenses tab), expense types (Master data), site-audit
+  (lib, service, SiteAuditPdf, /api/sites/[id]/audit-pdf, period dialog), site-money.sql.ts, pdf-kit.tsx
+  (shared with DocumentPdf), site-costs, site-report, PdfViewer, en.ts, nav, lists.service; tests
+- Migration: AddSiteExpenses1796091878705 (run `npm run db:migrate` after deploy; backup first).
+  Adds expense types (7 starting rows) and the EXPENSE_BILL file purpose.
+- Env changes: none
+- Review: GO (2026-12-01, after fixes); live test 14 PASS / 0 FAIL (phone width not checked; bill
+  photo tested by API); live-test findings fixed and the audit PDF re-checked
+- Suggested commit message: Site expenses with types, and a site audit report PDF
+- Status: waiting for commit
+
 ## 2026-11-30 Machine hire (day sheet, Rented tab) and machine purchase in site costs (size L)
 
 - Work folder: .claude/work/2026-11-30-machine-hire-purchase/
@@ -33,7 +47,7 @@ Entry format:
 - Review: GO (2026-11-30, after fixes); live test 12 PASS / 0 FAIL (phone width and site-report
   download not checked)
 - Suggested commit message: Machine hire with day sheet and Rented tab; machine hire and purchase in site costs
-- Status: waiting for commit
+- Status: committed by the owner (e703719 "4"); waiting for deploy
 
 ## 2026-11-28/29 Documents, PDF viewer, S3 storage, client sign-in, Master data, demo data (size L)
 

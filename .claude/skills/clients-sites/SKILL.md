@@ -68,6 +68,28 @@ Rules verified in code on 2026-11-26. Product decisions from 2026-11-25.
   prices) are site cost lines since 2026-11-30, in the budget, profit, the site report and cash
   (paid out = hire allocations paid + charged purchase prices). See `machinery`.
 
+## Site expenses and the audit report (2026-12-01)
+
+Work folder `.claude/work/2026-11-30-site-expenses-audit/` (requirement, plan, review GO, live test).
+
+- **Site expenses** (`site_expenses`, `EXP-` numbers; Expenses tab; admin only): date (no future),
+  type (Master data "Expense types", `expense_types`), amount, method (cash / bank / cheque),
+  optional reference and bill photo (`EXPENSE_BILL`). Editable (audited, history shows from → to)
+  until voided; void instead of delete; none on cancelled sites. Each is a site cost ("Expenses", by
+  type) and paid out at once (cash).
+- **Shared money SQL** `site-money.sql.ts`: the filters used by both `siteCosts` and the audit.
+- **Audit report** (`site-audit.service.ts`, maths `src/lib/site-audit.ts`, PDF `SiteAuditPdf.tsx`,
+  route `/api/sites/[id]/audit-pdf?from=&to=`, ADMIN only): summary (whole project as at today),
+  money in (client payments), money out (wage shares split per payment with a running total so they
+  add up to the site share exactly; supplier allocations to deliveries and hires; repairs; machine
+  purchase charges; expenses), cash flow by date with running balance and opening balance for a
+  range, still owed both ways, voided entries and corrected entries (`correctionFields`: real edits
+  only, not day ticks or first charges), who recorded each line.
+- **Refuses to print** (400) if money in, money out, closing balance or still owed differ from the
+  site's own figures (`auditMismatch`). Recovered advances are dated at the pay run's end; a charged
+  machine without a purchase date at the date it was first charged.
+- Shared PDF parts (letterhead, Archivo, footer) live in `src/server/pdf/pdf-kit.tsx` (documents too).
+
 ## Dashboard
 
 `getDashboard` runs independent queries in parallel: site counts, workers assigned/present

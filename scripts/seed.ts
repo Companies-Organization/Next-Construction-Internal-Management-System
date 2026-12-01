@@ -8,11 +8,13 @@ import { hashPassword } from '../src/server/auth/password';
 import { DEFAULT_EMPLOYEE_TYPES } from '../src/lib/employees';
 import type { DataSource } from 'typeorm';
 import { DEFAULT_MACHINE_CATEGORIES } from '../src/lib/machines';
+import { DEFAULT_EXPENSE_TYPES } from '../src/lib/site-expenses';
 import { DEFAULT_CONTRACT_TYPES, DEFAULT_SITE_WORK_TYPES } from '../src/lib/sites';
 import { DEFAULT_MATERIALS, DEFAULT_SUPPLIER_TYPES } from '../src/lib/suppliers';
 import {
   ContractType,
   EmployeeType,
+  ExpenseType,
   MachineCategory,
   Material,
   SiteWorkType,
@@ -125,6 +127,19 @@ async function seedSupplierLists(ds: DataSource): Promise<void> {
   console.log(`Supplier types added: ${newSt.length}; materials added: ${newM.length}.`);
 }
 
+async function seedExpenseTypes(ds: DataSource): Promise<void> {
+  const repo = ds.getRepository(ExpenseType);
+  const have = new Set((await repo.find({ withDeleted: true })).map((x) => x.name.toLowerCase()));
+  const missing = DEFAULT_EXPENSE_TYPES.filter((n) => !have.has(n.toLowerCase()));
+  if (missing.length)
+    await repo.save(
+      missing.map((name) =>
+        repo.create({ name, isActive: true, sortOrder: DEFAULT_EXPENSE_TYPES.indexOf(name) + 1 }),
+      ),
+    );
+  console.log(`Expense types added: ${missing.length}.`);
+}
+
 async function main(): Promise<void> {
   const ds = await openDataSource();
   try {
@@ -132,6 +147,7 @@ async function main(): Promise<void> {
     await seedSiteLists(ds);
     await seedMachineCategories(ds);
     await seedSupplierLists(ds);
+    await seedExpenseTypes(ds);
     const repo = ds.getRepository(User);
     const existing = await repo.count({ where: { role: 'ADMIN' } });
     if (existing > 0) {

@@ -185,7 +185,7 @@ async function variationsTotal(em: EntityManager, siteId: string): Promise<strin
   return total;
 }
 
-async function lockSite(em: EntityManager, siteId: string): Promise<Site> {
+export async function lockSite(em: EntityManager, siteId: string): Promise<Site> {
   await em.query(`SELECT 1 FROM sites WHERE id = $1 AND "deletedAt" IS NULL FOR UPDATE`, [siteId]);
   const site = await em
     .getRepository(Site)
@@ -870,6 +870,7 @@ export async function deleteSite(ds: DataSource, id: string, actor: Actor): Prom
             + (SELECT count(*) FROM site_assignments WHERE "siteId" = $1)
             + (SELECT count(*) FROM deliveries WHERE "siteId" = $1)
             + (SELECT count(*) FROM machine_hires WHERE "siteId" = $1)
+            + (SELECT count(*) FROM site_expenses WHERE "siteId" = $1)
             + (SELECT count(*) FROM machines WHERE "chargeSiteId" = $1 AND "deletedAt" IS NULL)
             + (SELECT count(*) FROM site_plan_tasks WHERE "siteId" = $1 AND "deletedAt" IS NULL)
             + (SELECT count(*) FROM site_daily_progress WHERE "siteId" = $1 AND "deletedAt" IS NULL)
@@ -878,7 +879,7 @@ export async function deleteSite(ds: DataSource, id: string, actor: Actor): Prom
     )) as [{ n: string }];
     if (Number(n) > 0)
       throw new AppError(
-        'This site has payments, extra work, machine movements, worker assignments, deliveries, rented machines, machines charged to it, work plan, daily progress or issued documents recorded. Set its status to "Cancelled" instead of deleting.',
+        'This site has payments, extra work, machine movements, worker assignments, deliveries, rented machines, expenses, machines charged to it, work plan, daily progress or issued documents recorded. Set its status to "Cancelled" instead of deleting.',
       );
     await em.getRepository(Site).softDelete(id);
     await recordAudit(em, actor, {

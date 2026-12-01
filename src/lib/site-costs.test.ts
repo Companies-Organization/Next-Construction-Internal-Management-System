@@ -23,6 +23,7 @@ describe('summariseCosts', () => {
     repairs: '4000',
     machineHire: '0',
     machinePurchase: '0',
+    expenses: '0',
   };
   it('adds up costs, budget use, profit and cash', () => {
     const s = summariseCosts(parts, { totalDue: '500000', received: '200000' }, '150000', '120000');
@@ -58,6 +59,7 @@ describe('machine hire and machine purchase', () => {
     repairs: '0',
     machineHire: '30000',
     machinePurchase: '500000',
+    expenses: '0',
   };
   it('adds machine hire and machine purchase to total, budget use, profit', () => {
     const s = summariseCosts(parts, { totalDue: '1000000', received: '0' }, '1000000', '0');
@@ -78,6 +80,35 @@ describe('machine hire and machine purchase', () => {
     expect(at('89999.99').budgetLevel).toBe('OK');
     expect(at('90000.00').budgetLevel).toBe('NEAR');
     expect(at('100000.00').budgetLevel).toBe('NEAR');
+    expect(at('100000.01').budgetLevel).toBe('OVER');
+  });
+});
+
+describe('site expenses', () => {
+  const parts = {
+    labourInRuns: '0',
+    labourEstimated: '0',
+    materials: '0',
+    transport: '0',
+    repairs: '0',
+    machineHire: '0',
+    machinePurchase: '0',
+    expenses: '5000',
+  };
+  it('add to total, budget %, profit and paid out, and lower cash', () => {
+    const s = summariseCosts(parts, { totalDue: '100000', received: '20000' }, '50000', '5000');
+    expect(s.expenses).toBe('5000.00');
+    expect(s.total).toBe('5000.00');
+    expect(s.budgetUsedPercent).toBe(10);
+    expect(s.profit).toBe('95000.00');
+    expect(s.paidOut).toBe('5000.00');
+    expect(s.cash).toBe('15000.00');
+  });
+  it('an expense bringing cost to exactly 90% → NEAR; 1 cent over 100% → OVER', () => {
+    const at = (e: string) =>
+      summariseCosts({ ...parts, expenses: e }, { totalDue: '0', received: '0' }, '100000', e);
+    expect(at('89999.99').budgetLevel).toBe('OK');
+    expect(at('90000.00').budgetLevel).toBe('NEAR');
     expect(at('100000.01').budgetLevel).toBe('OVER');
   });
 });
