@@ -1,0 +1,54 @@
+# This workflow will do a clean installation of node dependencies, cache/restore them, build the source code and run tests across different versions of node
+# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-nodejs
+
+name: Node.js CI
+
+on:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+
+    runs-on: self-hosted
+
+    strategy:
+      matrix:
+        node-version: [24.x]
+        # See supported Node.js release schedule at https://nodejs.org/en/about/releases/
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Use Node.js ${{ matrix.node-version }}
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ matrix.node-version }}
+        cache: 'npm'
+    - run: npm ci
+    - run: npm run build --if-present
+    - run: |
+        touch .env
+        echo "ACCESS_TOKEN_MINUTES=${{ secrets.ACCESS_TOKEN_MINUTES }}" >> .env
+        echo "APP_URL=${{ secrets.APP_URL }}" >> .env
+        echo "DATABASE_URL=${{ secrets.DATABASE_URL }}" >> .env
+        echo "JWT_KEY_ID=${{ secrets.JWT_KEY_ID }}" >> .env
+        echo "JWT_PRIVATE_KEY=${{ secrets.JWT_PRIVATE_KEY }}" >> .env
+        echo "JWT_PUBLIC_KEY=${{ secrets.JWT_PUBLIC_KEY }}" >> .env
+        echo "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=${{ secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY }}" >> .env
+        echo "NODE_ENV=${{ secrets.NODE_ENV }}" >> .env
+        echo "POSTGRES_DB=${{ secrets.POSTGRES_DB }}" >> .env
+        echo "POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}" >> .env
+        echo "POSTGRES_USER=${{ secrets.POSTGRES_USER }}" >> .env
+        echo "REFRESH_TOKEN_DAYS=${{ secrets.REFRESH_TOKEN_DAYS }}" >> .env
+        echo "S3_ACCESS_KEY_ID=${{ secrets.S3_ACCESS_KEY_ID }}" >> .env
+        echo "S3_BUCKET=${{ secrets.S3_BUCKET }}" >> .env
+        echo "S3_REGION=${{ secrets.S3_REGION }}" >> .env
+        echo "S3_SECRET_ACCESS_KEY=${{ secrets.S3_SECRET_ACCESS_KEY }}" >> .env
+        echo "SEED_ADMIN_EMAIL=${{ secrets.SEED_ADMIN_EMAIL }}" >> .env
+        echo "SEED_ADMIN_NAME=${{ secrets.SEED_ADMIN_NAME }}" >> .env
+        echo "SEED_ADMIN_PASSWORD=${{ secrets.SEED_ADMIN_PASSWORD }}" >> .env
+        echo "SEED_ADMIN_USERNAME=${{ secrets.SEED_ADMIN_USERNAME }}" >> .env
+        echo "SESSION_MAX_DAYS=${{ secrets.SESSION_MAX_DAYS }}" >> .env
+        echo "STORAGE_DRIVER=${{ secrets.STORAGE_DRIVER }}" >> .env
+        echo "TZ=${{ secrets.TZ }}" >> .env
+    - run: npm test
