@@ -36,6 +36,9 @@ server's environment. `-- --force` replaces existing keys (everyone has to sign 
 | `npm run db:seed`                          | Idempotent seed (first admin, default lists)                 |
 | `npm run db:seed:demo`                     | Demo data for every module; refuses if data already exists   |
 | `npm run db:seed:demo -- --reset`          | **Deletes all business data**, then loads the demo data      |
+| `npm run backup`                           | Encrypted database and file backup to Google Drive           |
+| `npm run backup:open`                      | Decrypt the backup to `~/Desktop/nextcon-restore`            |
+| `npm run backup:schedule`                  | Set up the daily 13:00 run on this Mac                       |
 | `npm run keys:generate`                    | Create the RSA key pair for access tokens (writes `.env`)    |
 | `npm run analyze`                          | Bundle analyzer (Turbopack, `next analyze`)                  |
 
@@ -51,6 +54,8 @@ server's environment. `-- --force` replaces existing keys (everyone has to sign 
 | `REFRESH_TOKEN_DAYS`                 | Stay signed in this long after last use (default 7)              |
 | `SESSION_MAX_DAYS`                   | Longest a sign-in can last (default 30)                          |
 | `CORS_ORIGINS`                       | Other sites allowed to call `/api` from a browser (default none) |
+| `STORAGE_DRIVER`                     | Uploads: `local` (default), `s3` or `cloudinary`                 |
+| `CLOUDINARY_*`                       | `CLOUD_NAME`, `API_KEY`, `API_SECRET`, for `cloudinary`          |
 | `SEED_ADMIN_*`                       | Used only by `db:seed`                                           |
 
 ## Architecture notes

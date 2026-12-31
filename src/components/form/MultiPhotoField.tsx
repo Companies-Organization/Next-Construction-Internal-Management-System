@@ -9,6 +9,7 @@ import Typography from '@mui/material/Typography';
 import { useId, useRef, useState } from 'react';
 import { Controller, type Control, type FieldPath, type FieldValues } from 'react-hook-form';
 import { fileUrl, PURPOSE_RULES, type FilePurpose } from '@/lib/files';
+import { shrinkImage } from '@/lib/image-shrink';
 import { t } from '@/lib/strings/en';
 import { FieldShell } from './FieldShell';
 
@@ -45,17 +46,18 @@ export function MultiPhotoField<T extends FieldValues>({
           const batch = files.slice(0, room);
           if (files.length > room) setError(t.files.tooMany(max));
           let next = [...ids];
-          for (const file of batch) {
-            if (!rules.mimes.includes(file.type as never)) {
+          for (const picked of batch) {
+            if (!rules.mimes.includes(picked.type as never)) {
               setError(t.files.typeImage);
-              continue;
-            }
-            if (file.size > rules.maxBytes) {
-              setError(t.files.tooLarge(Math.round(rules.maxBytes / 1024 / 1024)));
               continue;
             }
             setUploading((n) => n + 1);
             try {
+              // The size limit applies to what is actually sent.
+              const file = await shrinkImage(picked, purpose);
+              if (file.size > rules.maxBytes) {
+                throw new Error(t.files.tooLarge(Math.round(rules.maxBytes / 1024 / 1024)));
+              }
               const body = new FormData();
               body.set('file', file);
               body.set('purpose', purpose);

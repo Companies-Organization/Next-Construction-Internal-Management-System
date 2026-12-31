@@ -20,6 +20,39 @@ Entry format:
 
 <!-- Entries go below, newest first. -->
 
+## 2026-12-31 Encrypted backup to Google Drive (size L)
+
+- Work folder: none
+- Files: scripts/backup*.ts, scripts/_backup.ts, src/server/backup/*, package.json, README
+- Migration: none
+- Env changes: none (BACKUP_DIR only if Google Drive is not found); password in the macOS Keychain
+- Review: gates PASS; no separate review; database backup and restore PASS on the test database.
+  Not tested: Neon, Cloudinary file download, Google Drive, the daily schedule
+- Suggested commit message: Add encrypted database and file backup to Google Drive
+- Status: waiting for live test and commit
+
+## 2026-12-31 Large photos are shrunk before upload (size M)
+
+- Work folder: none
+- Files: src/lib/image-shrink.ts (+ test), FileUploadField.tsx, MultiPhotoField.tsx
+- Migration: none
+- Env changes: none
+- Review: gates PASS; no separate review; live test PASS (7 MB PNG stored as 1.5 MB JPEG, 5 s).
+  Not tested: a real phone photo (rotation), a real NIC or bill (readability)
+- Suggested commit message: Shrink large photos in the browser before upload
+- Status: waiting for commit
+
+## 2026-12-31 Cloudinary as a file storage option (size L)
+
+- Work folder: .claude/work/2026-12-31-cloudinary-storage/
+- Files: src/server/storage/storage.ts, src/server/config/env.ts, their tests, README, security skill
+- Migration: none
+- Env changes: only if used: STORAGE_DRIVER=cloudinary, CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET
+- Review: self-review; gates PASS; live upload and download against Cloudinary PASS (31/12/2026,
+  small PNG and PDF, seen in Cloudinary); 7 MB photo PASS but over 30 s; delete not tested live
+- Suggested commit message: Add Cloudinary as a private file storage option
+- Status: waiting for commit
+
 ## 2026-12-01 Site expenses and the site audit report (PDF) (size L)
 
 - Work folder: .claude/work/2026-11-30-site-expenses-audit/

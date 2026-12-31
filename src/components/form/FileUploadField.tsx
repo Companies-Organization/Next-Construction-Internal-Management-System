@@ -11,6 +11,7 @@ import Typography from '@mui/material/Typography';
 import { useId, useRef, useState } from 'react';
 import { Controller, type Control, type FieldPath, type FieldValues } from 'react-hook-form';
 import { fileTypeKind, fileUrl, PURPOSE_RULES, type FilePurpose } from '@/lib/files';
+import { shrinkImage } from '@/lib/image-shrink';
 import { t } from '@/lib/strings/en';
 import { FieldShell } from './FieldShell';
 
@@ -50,18 +51,19 @@ export function FileUploadField<T extends FieldValues>({
       render={({ field, fieldState }) => {
         const id = (field.value as string | null) || null;
 
-        const upload = async (file: File) => {
+        const upload = async (picked: File) => {
           setError(null);
-          if (!rules.mimes.includes(file.type as never)) {
+          if (!rules.mimes.includes(picked.type as never)) {
             setError(TYPE_MESSAGE[fileTypeKind(rules.mimes)]);
-            return;
-          }
-          if (file.size > rules.maxBytes) {
-            setError(t.files.tooLarge(Math.round(rules.maxBytes / 1024 / 1024)));
             return;
           }
           setUploading(true);
           try {
+            // The size limit applies to what is actually sent.
+            const file = await shrinkImage(picked, purpose);
+            if (file.size > rules.maxBytes) {
+              throw new Error(t.files.tooLarge(Math.round(rules.maxBytes / 1024 / 1024)));
+            }
             const body = new FormData();
             body.set('file', file);
             body.set('purpose', purpose);

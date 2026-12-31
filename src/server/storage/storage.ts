@@ -1,10 +1,11 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { AwsClient } from 'aws4fetch';
 import { env } from '@/server/config/env';
 
-/** Where file bytes live: local disk or AWS S3 (`STORAGE_DRIVER`). */
+/** Where file bytes live: local disk, AWS S3 or Cloudinary (`STORAGE_DRIVER`). */
 export interface StorageDriver {
   put(key: string, data: Buffer): Promise<void>;
   /** Throws `MissingFileError` when there is no such file. */
@@ -59,12 +60,26 @@ export class LocalStorage implements StorageDriver {
   }
 }
 
-/** One S3 request may take this long before it is given up. */
-const REQUEST_TIMEOUT_MS = 20_000;
-/** Extra tries after a network error or an S3 5xx answer. */
+/** One request to a remote store may take this long before it is given up. */
+const REQUEST_TIMEOUT_MS = 60_000;
+/** Extra tries after a network error or a 5xx answer. */
 const RETRIES = 2;
-/** S3's "try again" answers; anything else (403, 404, 501…) is final. */
+/** The "try again" answers; anything else (403, 404, 501…) is final. */
 const RETRY_STATUSES = new Set([500, 502, 503, 504]);
+
+/** Network errors and "try again" answers are tried again, twice. */
+async function sendWithRetry(request: (signal: AbortSignal) => Promise<Response>) {
+  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await request(signal);
+      if (!RETRY_STATUSES.has(res.status) || attempt > RETRIES) return res;
+    } catch (err) {
+      if (signal.aborted || attempt > RETRIES) throw err;
+    }
+    await new Promise((r) => setTimeout(r, 200 * attempt));
+  }
+}
 
 export interface S3Config {
   region: string;
@@ -94,22 +109,15 @@ export class S3Storage implements StorageDriver {
   /**
    * aws4fetch only signs. The request is sent with the raw bytes as the body, so Node sends a
    * Content-Length; a signed Request object would be streamed chunked, which S3 refuses (501).
-   * Network errors and S3's "try again" answers are tried again, twice, re-signed each time.
+   * Each try is signed again.
    */
   private async send(method: 'PUT' | 'GET' | 'DELETE', key: string, data?: Buffer) {
     const url = this.base + checkKey(key);
     const body = data ? new Uint8Array(data) : undefined;
-    const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-    for (let attempt = 1; ; attempt++) {
+    return sendWithRetry(async (signal) => {
       const signed = await this.client.sign(url, { method, body });
-      try {
-        const res = await fetch(signed.url, { method, headers: signed.headers, body, signal });
-        if (!RETRY_STATUSES.has(res.status) || attempt > RETRIES) return res;
-      } catch (err) {
-        if (signal.aborted || attempt > RETRIES) throw err;
-      }
-      await new Promise((r) => setTimeout(r, 200 * attempt));
-    }
+      return fetch(signed.url, { method, headers: signed.headers, body, signal });
+    });
   }
 
   /** Status only: the response body may echo request details and is never put in a message. */
@@ -135,6 +143,86 @@ export class S3Storage implements StorageDriver {
   }
 }
 
+export interface CloudinaryConfig {
+  cloudName: string;
+  apiKey: string;
+  apiSecret: string;
+}
+
+/**
+ * Cloudinary. Files are `raw` (bytes kept exactly as uploaded) and `authenticated` (no address
+ * opens them without a signature), and are only ever served through /api/files/[id].
+ */
+export class CloudinaryStorage implements StorageDriver {
+  private readonly base: string;
+
+  constructor(private readonly cfg: CloudinaryConfig) {
+    this.base = `https://api.cloudinary.com/v1_1/${cfg.cloudName}/raw/`;
+  }
+
+  /** The request's parameters with the time, the API key and the signature over them. */
+  private signed(params: Record<string, string>): Record<string, string> {
+    const all: Record<string, string> = {
+      ...params,
+      timestamp: String(Math.floor(Date.now() / 1000)),
+    };
+    const toSign = Object.keys(all)
+      .sort()
+      .map((k) => `${k}=${all[k]}`)
+      .join('&');
+    const signature = createHash('sha1')
+      .update(toSign + this.cfg.apiSecret)
+      .digest('hex');
+    return { ...all, signature, api_key: this.cfg.apiKey };
+  }
+
+  private post(action: 'upload' | 'destroy', params: Record<string, string>, data?: Buffer) {
+    return sendWithRetry((signal) => {
+      const form = new FormData();
+      for (const [name, value] of Object.entries(this.signed(params))) form.set(name, value);
+      if (data) form.set('file', new Blob([new Uint8Array(data)]), 'file');
+      return fetch(this.base + action, { method: 'POST', body: form, signal });
+    });
+  }
+
+  /** Status only, as for S3: no account detail ever reaches a message. */
+  private fail(action: string, res: Response): never {
+    throw new Error(`Cloudinary ${action} failed (HTTP ${res.status})`);
+  }
+
+  async put(key: string, data: Buffer): Promise<void> {
+    const res = await this.post(
+      'upload',
+      { public_id: checkKey(key), type: 'authenticated', overwrite: 'false' },
+      data,
+    );
+    if (!res.ok) this.fail('upload', res);
+  }
+
+  async get(key: string): Promise<Buffer> {
+    const params = { public_id: checkKey(key), type: 'authenticated' };
+    const res = await sendWithRetry((signal) =>
+      fetch(`${this.base}download?${new URLSearchParams(this.signed(params))}`, { signal }),
+    );
+    if (res.status === 404) throw new MissingFileError();
+    if (!res.ok) this.fail('read', res);
+    return Buffer.from(await res.arrayBuffer());
+  }
+
+  /** `invalidate` also drops copies cached on Cloudinary's CDN. */
+  async remove(key: string): Promise<void> {
+    const res = await this.post('destroy', {
+      public_id: checkKey(key),
+      type: 'authenticated',
+      invalidate: 'true',
+    });
+    if (!res.ok) this.fail('delete', res);
+    // "Not found" is answered with 200, so the result is what says whether it worked.
+    const { result } = (await res.json()) as { result?: string };
+    if (result !== 'ok' && result !== 'not found') this.fail('delete', res);
+  }
+}
+
 let driver: StorageDriver | undefined;
 export function storage(): StorageDriver {
   if (driver) return driver;
@@ -147,6 +235,12 @@ export function storage(): StorageDriver {
           accessKeyId: e.S3_ACCESS_KEY_ID!,
           secretAccessKey: e.S3_SECRET_ACCESS_KEY!,
         })
-      : new LocalStorage(path.resolve(e.STORAGE_DIR));
+      : e.STORAGE_DRIVER === 'cloudinary'
+        ? new CloudinaryStorage({
+            cloudName: e.CLOUDINARY_CLOUD_NAME!,
+            apiKey: e.CLOUDINARY_API_KEY!,
+            apiSecret: e.CLOUDINARY_API_SECRET!,
+          })
+        : new LocalStorage(path.resolve(e.STORAGE_DIR));
   return driver;
 }

@@ -3,6 +3,11 @@ import { z } from 'zod';
 import { taintSecret } from '@/server/security/taint';
 
 const S3_KEYS = ['S3_REGION', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const;
+const CLOUDINARY_KEYS = [
+  'CLOUDINARY_CLOUD_NAME',
+  'CLOUDINARY_API_KEY',
+  'CLOUDINARY_API_SECRET',
+] as const;
 const optional = z
   .string()
   .trim()
@@ -39,8 +44,8 @@ export const envSchema = z
           .filter(Boolean),
       )
       .pipe(z.array(z.url())),
-    /** Where uploaded files live: `local` (STORAGE_DIR) or `s3` (AWS S3, the S3_* values). */
-    STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+    /** Where uploaded files live: `local` (STORAGE_DIR), `s3` (AWS S3) or `cloudinary`. */
+    STORAGE_DRIVER: z.enum(['local', 's3', 'cloudinary']).default('local'),
     /** Local folder for uploaded files (development / single-server). */
     STORAGE_DIR: z.string().min(1).default('./storage'),
     /** AWS region of the bucket, e.g. ap-south-1 (Mumbai, nearest to Sri Lanka). */
@@ -63,12 +68,29 @@ export const envSchema = z
     /** Access key of an IAM user that may only read, write and delete in this bucket. */
     S3_ACCESS_KEY_ID: optional,
     S3_SECRET_ACCESS_KEY: optional,
+    CLOUDINARY_CLOUD_NAME: optional.pipe(
+      z
+        .string()
+        .regex(/^[A-Za-z0-9_-]+$/, 'Use the cloud name shown in the Cloudinary console')
+        .optional(),
+    ),
+    CLOUDINARY_API_KEY: optional,
+    CLOUDINARY_API_SECRET: optional,
   })
   .superRefine((v, ctx) => {
-    if (v.STORAGE_DRIVER !== 's3') return;
-    for (const key of S3_KEYS)
+    const needed =
+      v.STORAGE_DRIVER === 's3'
+        ? S3_KEYS
+        : v.STORAGE_DRIVER === 'cloudinary'
+          ? CLOUDINARY_KEYS
+          : [];
+    for (const key of needed)
       if (!v[key])
-        ctx.addIssue({ code: 'custom', path: [key], message: 'Needed when STORAGE_DRIVER=s3' });
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: `Needed when STORAGE_DRIVER=${v.STORAGE_DRIVER}`,
+        });
   });
 
 export type Env = z.infer<typeof envSchema>;
@@ -98,6 +120,12 @@ export function env(): Env {
       'The S3 secret key must never be sent to the client.',
       cached,
       cached.S3_SECRET_ACCESS_KEY,
+    );
+  if (cached.CLOUDINARY_API_SECRET)
+    taintSecret(
+      'The Cloudinary API secret must never be sent to the client.',
+      cached,
+      cached.CLOUDINARY_API_SECRET,
     );
   return cached;
 }

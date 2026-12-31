@@ -23,6 +23,9 @@
     "db:migration:generate": "tsx --conditions=react-server scripts/generate-migration.ts",
     "db:seed": "tsx --conditions=react-server scripts/seed.ts",
     "db:seed:demo": "tsx --conditions=react-server scripts/seed-demo.ts",
+    "backup": "tsx --conditions=react-server scripts/backup.ts",
+    "backup:open": "tsx --conditions=react-server scripts/backup-open.ts",
+    "backup:schedule": "tsx scripts/backup-schedule.ts",
     "keys:generate": "tsx scripts/generate-keys.ts",
     "analyze": "next analyze"
   },

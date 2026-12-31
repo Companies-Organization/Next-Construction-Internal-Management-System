@@ -97,13 +97,16 @@ outside its allow-lists admits CLIENT or SITE_SUPERVISOR. Other roles are backlo
   ADMIN-only (2026-11-28).
 - PDFs: `src/app/api/documents/[id]/pdf` through the `api()` wrapper, ADMIN only (401 without a
   token, 403 for other roles); the browser fetches it with `apiFetch` (see `documents`).
-- Storage (2026-11-29): `STORAGE_DRIVER=local|s3` (`src/server/storage/storage.ts`). S3 is a private
+- Storage (2026-11-29): `STORAGE_DRIVER=local|s3|cloudinary` (`src/server/storage/storage.ts`). S3 is a private
   AWS bucket (`https://<bucket>.s3.<region>.amazonaws.com/<key>`), each request signed by `aws4fetch`
   for the bucket's region; no public bucket URLs. Use an IAM user limited to Get/Put/DeleteObject on
   `<bucket>/*` plus ListBucket on the bucket (without it S3 answers a missing file with 403, not 404). Keys must match `YYYY/MM/<uuid>.<ext>`-style paths or are refused before any request.
   S3 error messages carry only the HTTP status. `S3_SECRET_ACCESS_KEY` is tainted. A missing object is
   `MissingFileError`, which `loadFile` turns into a quiet 404. (Cloudflare R2 was tried first and
   dropped the same day for AWS.)
+- Cloudinary (2026-12-31): every file is `raw` + `authenticated`, up, down and deleted through signed
+  calls to `api.cloudinary.com`; no delivery URL is made or stored. `CLOUDINARY_API_SECRET` is tainted.
+  Changing driver does not move existing files.
 - Passwords: argon2 (`src/server/auth/password.ts`).
 
 ## Audit
