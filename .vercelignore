@@ -1,0 +1,13 @@
+# Never upload settings files, local data or tool folders with a CLI deploy.
+.env
+.env.*
+.claude
+.idea
+node_modules
+.next
+coverage
+storage
+storage-test
+backups
+deploy/nginx/certs-local
+*.pem

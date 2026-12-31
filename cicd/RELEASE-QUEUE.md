@@ -20,6 +20,16 @@ Entry format:
 
 <!-- Entries go below, newest first. -->
 
+## 2026-12-31 Vercel project settings (size M)
+
+- Work folder: .claude/work/2026-12-31-vercel-deploy/ (deploy.sh, run by the owner)
+- Files: vercel.json (region sin1), .vercelignore, .gitignore (.vercel)
+- Migration: none
+- Env changes: APP_URL and STORAGE_DRIVER set in Vercel; deploy.sh sets the secrets
+- Review: script rehearsed with stand-in commands; no live deploy yet
+- Suggested commit message: Add Vercel settings
+- Status: waiting for owner to run deploy.sh and commit
+
 ## 2026-12-31 Encrypted backup to Google Drive (size L)
 
 - Work folder: none

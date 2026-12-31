@@ -21,3 +21,4 @@ next-env.d.ts
 !.env.test
 /storage-test
 /deploy/nginx/certs-local
+.vercel
