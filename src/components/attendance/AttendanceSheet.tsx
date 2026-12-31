@@ -445,7 +445,7 @@ export function AttendanceSheet({
           <Box
             sx={{
               position: 'sticky',
-              bottom: 0,
+              bottom: 'var(--bottom-bar, 0px)',
               display: 'flex',
               alignItems: 'center',
               gap: 2,

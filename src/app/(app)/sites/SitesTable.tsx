@@ -283,6 +283,7 @@ export function SitesTable({ clients, workTypes, contractTypes, supervisors, cit
   return (
     <>
       <PageHeader
+        hideSubtitleOnPhone
         title={S.title}
         subtitle={S.subtitle}
         actions={
@@ -292,6 +293,31 @@ export function SitesTable({ clients, workTypes, contractTypes, supervisors, cit
         }
       />
       <DataTable<SiteRow>
+        mobileRow={(s) => ({
+          name: s.name,
+          title: s.name,
+          lines: [
+            `${s.siteNo} · ${s.workTypeName}`,
+            [s.clientName, s.city].filter(Boolean).join(' · '),
+          ],
+          value: (
+            <>
+              <MoneyText value={s.contractValue} />
+              <Typography
+                component="span"
+                variant="body2"
+                color={Number(s.outstanding) > 0 ? 'warning.dark' : 'success.dark'}
+              >
+                {Number(s.outstanding) > 0 ? (
+                  <MoneyText value={s.outstanding} />
+                ) : (
+                  S.plan.stageStatuses.PAID
+                )}
+              </Typography>
+            </>
+          ),
+          status: <StatusChip label={S.statuses[s.status]} tone={SITE_STATUS_TONE[s.status]} />,
+        })}
         columns={columns}
         fetchPage={listSitesAction}
         getRowId={(s) => s.id}

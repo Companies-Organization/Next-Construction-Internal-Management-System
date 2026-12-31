@@ -233,6 +233,7 @@ export function EmployeesTable({
   return (
     <>
       <PageHeader
+        hideSubtitleOnPhone
         title={S.title}
         subtitle={S.subtitle}
         actions={
@@ -242,6 +243,24 @@ export function EmployeesTable({
         }
       />
       <DataTable<EmployeeRow>
+        mobileRow={(e) => ({
+          name: `${e.firstName} ${e.lastName}`,
+          leading: (
+            <PersonAvatar name={`${e.firstName} ${e.lastName}`} photoFileId={e.photoFileId} />
+          ),
+          title: `${e.firstName} ${e.lastName}`,
+          lines: [
+            `${e.typeName} · ${S.skillLevels[e.skillLevel]}`,
+            [e.employeeNo, e.city].filter(Boolean).join(' · '),
+          ],
+          status: (
+            <>
+              <StatusChip label={S.statuses[e.status]} tone={STATUS_TONE[e.status]} />
+              {e.doNotRehire ? <StatusChip label={S.fields.doNotRehire} tone="error" /> : null}
+            </>
+          ),
+          phone: e.primaryPhone,
+        })}
         columns={columns}
         fetchPage={listEmployeesAction}
         getRowId={(e) => e.id}

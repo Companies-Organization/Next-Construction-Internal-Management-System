@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { breadcrumbFor, isNavItemActive, LISTS, NAV, navForRole } from './nav';
+import { bottomNav, breadcrumbFor, isNavItemActive, LISTS, NAV, navForRole } from './nav';
 
 describe('breadcrumbFor', () => {
   it('builds Home › Section › Leaf for nested pages', () => {
@@ -123,5 +123,40 @@ describe('Master data (owner, 2026-11-29: one menu item for the seven lookup lis
       expect(navForRole(role).flatMap((s) => s.items.map((i) => i.href))).not.toContain(
         '/admin/master-data',
       );
+  });
+});
+
+describe('bottomNav (phone)', () => {
+  const view = (role: Parameters<typeof navForRole>[0]) => {
+    const { bar, more } = bottomNav(navForRole(role));
+    return { bar: bar.map((i) => i.href), more: more.flatMap((s) => s.items.map((i) => i.href)) };
+  };
+
+  it('puts the admin’s four daily pages in the bar and every other page under More', () => {
+    const { bar, more } = view('ADMIN');
+    expect(bar).toEqual(['/dashboard', '/sites', '/attendance', '/payroll']);
+    const all = navForRole('ADMIN').flatMap((s) => s.items.map((i) => i.href));
+    expect([...bar, ...more].sort()).toEqual([...all].sort());
+    expect(bottomNav(navForRole('ADMIN')).more.every((s) => s.items.length > 0)).toBe(true);
+  });
+
+  it('shows a short menu whole, with no More', () => {
+    expect(view('SITE_SUPERVISOR')).toEqual({ bar: ['/my-sites'], more: [] });
+  });
+
+  it('fills the bar in menu order when the daily pages are not there', () => {
+    const items = ['a', 'b', 'c', 'd', 'e', 'f'].map((k) => ({
+      href: `/${k}`,
+      label: k,
+      icon: 'sites' as const,
+      roles: [],
+    }));
+    const { bar, more } = bottomNav([{ items }]);
+    expect(bar.map((i) => i.href)).toEqual(['/a', '/b', '/c', '/d']);
+    expect(more[0]?.items.map((i) => i.href)).toEqual(['/e', '/f']);
+  });
+
+  it('is empty when there is no menu', () => {
+    expect(bottomNav([])).toEqual({ bar: [], more: [] });
   });
 });

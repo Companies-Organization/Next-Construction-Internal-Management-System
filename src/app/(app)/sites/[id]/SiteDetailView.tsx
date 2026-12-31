@@ -403,6 +403,38 @@ function PaymentsTab({
   ];
   return (
     <DataTable<PaymentRow>
+      mobileRow={(p) => ({
+        name: p.receiptNo,
+        title: p.receiptNo,
+        lines: [
+          `${formatDate(p.paymentDate)} · ${S.payments.methods[p.method]}`,
+          p.method === 'CHEQUE'
+            ? `${p.chequeNo} · ${p.chequeBank} · ${formatDate(p.chequeDate)}`
+            : p.referenceNo,
+          p.forLabel,
+        ],
+        value: <MoneyText value={p.amount} strike={p.status === 'VOIDED'} />,
+        status: (
+          <StatusChip
+            label={S.payments.statuses[p.status]}
+            tone={p.status === 'VOIDED' ? 'error' : 'success'}
+          />
+        ),
+        extra:
+          p.status === 'VOIDED' ? (
+            <Typography variant="body2" color="error.main">
+              {S.payments.voidedBy(
+                p.voidedByName ?? '',
+                formatDateTime(p.voidedAt),
+                p.voidReason ?? '',
+              )}
+            </Typography>
+          ) : p.notes ? (
+            <Typography variant="body2" color="text.secondary">
+              {p.notes}
+            </Typography>
+          ) : null,
+      })}
       columns={columns}
       fetchPage={fetchPage}
       getRowId={(p) => p.id}

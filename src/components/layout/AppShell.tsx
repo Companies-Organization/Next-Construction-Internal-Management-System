@@ -64,6 +64,7 @@ import {
   SIDEBAR_COLLAPSED_WIDTH,
   SIDEBAR_WIDTH,
 } from '@/theme/theme';
+import { BottomNav } from './BottomNav';
 import { BrandMark } from './BrandMark';
 
 const ICONS: Record<NavIcon, ReactNode> = {
@@ -306,7 +307,7 @@ export function AppShell({
             edge="start"
             onClick={() => setMobileOpen(true)}
             aria-label={t.nav.openMenu}
-            sx={{ display: { md: 'none' } }}
+            sx={{ display: { xs: 'none', sm: 'inline-flex', md: 'none' } }}
           >
             <MenuIcon />
           </IconButton>
@@ -459,8 +460,11 @@ export function AppShell({
           }}
         >
           {children}
+          {/* Room for the phone's bottom bar; the variable is unset on wider screens. */}
+          <Box aria-hidden sx={{ height: 'var(--bottom-bar, 0px)' }} />
         </Box>
       </Box>
+      <BottomNav sections={sections} pathname={pathname} icons={ICONS} />
     </Box>
   );
 }

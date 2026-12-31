@@ -46,6 +46,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
         autoHideDuration={current?.severity === 'error' ? 8000 : 4000}
         onClose={(_e, reason) => reason !== 'clickaway' && close()}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        sx={{ bottom: { xs: 'calc(8px + var(--bottom-bar, 0px))', sm: 24 } }}
       >
         {current ? (
           <Alert

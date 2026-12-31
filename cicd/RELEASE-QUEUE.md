@@ -20,6 +20,16 @@ Entry format:
 
 <!-- Entries go below, newest first. -->
 
+## 2026-12-31 Phone bottom bar and compact lists (size M)
+
+- Work folder: .claude/work/2026-12-31-mobile-ui/
+- Files: components/layout (BottomNav, AppShell), components/data-table (MobileList, DataTable, FilterPanel), every list page
+- Migration: none
+- Env changes: none
+- Review: GO (2026-12-31), self-review only, no separate reviewer; client portal, supervisor sign-in, dark mode and a real phone not tested
+- Suggested commit message: Add phone bottom bar and compact list rows
+- Status: waiting for commit
+
 ## 2026-12-31 Vercel project settings (size M)
 
 - Work folder: .claude/work/2026-12-31-vercel-deploy/ (deploy.sh, run by the owner)

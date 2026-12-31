@@ -305,6 +305,29 @@ export function LookupTable({
         }
       />
       <DataTable<LookupRow>
+        mobileRow={(r) => ({
+          name: r.name,
+          title: r.name,
+          lines: [
+            r.description,
+            choice?.options.find((o) => o.value === r.choice)?.label,
+            `${strings.usedBy}: ${r.useCount}`,
+          ],
+          status: (
+            <>
+              {flag ? (
+                <StatusChip
+                  label={r.flag ? flag.yes : flag.no}
+                  tone={r.flag ? 'primary' : 'neutral'}
+                />
+              ) : null}
+              <StatusChip
+                label={r.isActive ? L.active : L.archived}
+                tone={r.isActive ? 'success' : 'neutral'}
+              />
+            </>
+          ),
+        })}
         columns={columns}
         fetchPage={actions.list}
         getRowId={(r) => r.id}

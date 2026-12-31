@@ -152,6 +152,25 @@ export function navForRole(role: Role): NavSection[] {
   );
 }
 
+const BOTTOM_BAR_PAGES = ['/dashboard', '/sites', '/attendance', '/payroll'];
+const BOTTOM_BAR_SLOTS = 4;
+
+/**
+ * Splits a menu for the phone: up to four pages in the bottom bar and the rest under "More".
+ * A menu of five or fewer fits in the bar whole.
+ */
+export function bottomNav(sections: NavSection[]): { bar: NavItem[]; more: NavSection[] } {
+  const items = sections.flatMap((s) => s.items);
+  if (items.length <= BOTTOM_BAR_SLOTS + 1) return { bar: items, more: [] };
+  const daily = BOTTOM_BAR_PAGES.flatMap((href) => items.filter((i) => i.href === href));
+  const others = items.filter((i) => !daily.includes(i));
+  const bar = [...daily, ...others].slice(0, BOTTOM_BAR_SLOTS);
+  const more = sections
+    .map((s) => ({ ...s, items: s.items.filter((i) => !bar.includes(i)) }))
+    .filter((s) => s.items.length > 0);
+  return { bar, more };
+}
+
 /** Titles for pages that are not in the menu, for the breadcrumb trail. */
 const EXTRA_TITLES: Record<string, string> = {
   '/account/password': t.account.changePassword,

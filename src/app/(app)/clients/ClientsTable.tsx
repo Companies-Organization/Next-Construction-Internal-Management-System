@@ -239,6 +239,7 @@ export function ClientsTable({ countries, cities }: { countries: string[]; citie
   return (
     <>
       <PageHeader
+        hideSubtitleOnPhone
         title={S.title}
         subtitle={S.subtitle}
         actions={
@@ -248,6 +249,19 @@ export function ClientsTable({ countries, cities }: { countries: string[]; citie
         }
       />
       <DataTable<ClientRow>
+        mobileRow={(c) => ({
+          name: c.displayName,
+          leading: <ClientAvatar c={c} />,
+          title: c.displayName,
+          lines: [
+            c.clientType === 'COMPANY'
+              ? `${c.clientNo} · ${c.firstName} ${c.lastName}`
+              : c.clientNo,
+            locationText(c),
+          ],
+          status: <StatusChip label={S.statuses[c.status]} tone={CLIENT_STATUS_TONE[c.status]} />,
+          phone: c.primaryPhone,
+        })}
         columns={columns}
         fetchPage={listClientsAction}
         getRowId={(c) => c.id}

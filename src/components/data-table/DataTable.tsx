@@ -19,6 +19,8 @@ import PaginationItem from '@mui/material/PaginationItem';
 import Select from '@mui/material/Select';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
+import { useTheme } from '@mui/material/styles';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import {
   MaterialReactTable,
   MRT_ShowHideColumnsButton,
@@ -33,12 +35,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { useNotify } from '@/components/feedback/NotifyProvider';
 import type { ActionResult } from '@/lib/action-result';
+import { nextSorting } from '@/lib/list-sort';
 import { t } from '@/lib/strings/en';
 import type { ListQuery, ListResult } from '@/lib/validation/list-query';
 import { exportToExcel, type ExportColumn } from './export-excel';
 import { FilterPanel, rangeChipLabel, type FilterDef, type FilterState } from './FilterPanel';
+import { MobileList, type MobileRow } from './MobileList';
 
 export type { FilterDef } from './FilterPanel';
+export type { MobileRow } from './MobileList';
 
 export interface RowAction {
   label: string;
@@ -67,6 +72,8 @@ export interface DataTableProps<T extends MRT_RowData> {
   hiddenColumns?: string[];
   /** Opens a row (e.g. its detail page) when the row is clicked. */
   onRowClick?: (row: T) => void;
+  /** The row as shown on phones, where there are no columns. */
+  mobileRow: (row: T) => MobileRow;
 }
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -89,8 +96,11 @@ export function DataTable<T extends MRT_RowData>({
   initialPageSize = 10,
   hiddenColumns = [],
   onRowClick,
+  mobileRow,
 }: DataTableProps<T>) {
   const notify = useNotify();
+  const theme = useTheme();
+  const isPhone = useMediaQuery(theme.breakpoints.down('sm'));
   const [rows, setRows] = useState<T[]>([]);
   const [total, setTotal] = useState(0);
   /** Key of the query whose rows are on screen; null until the first load finishes. */
@@ -176,6 +186,9 @@ export function DataTable<T extends MRT_RowData>({
     setFilterState(next);
     setPagination((p) => ({ ...p, pageIndex: 0 }));
   };
+
+  const removeFilter = (id: string, value: string) =>
+    applyFilters({ ...filterState, [id]: (filterState[id] ?? []).filter((v) => v !== value) });
 
   const activeChips = useMemo(
     () =>
@@ -356,12 +369,7 @@ export function DataTable<T extends MRT_RowData>({
                 size="small"
                 variant="outlined"
                 label={c.label}
-                onDelete={() =>
-                  applyFilters({
-                    ...filterState,
-                    [c.filterId]: (filterState[c.filterId] ?? []).filter((v) => v !== c.value),
-                  })
-                }
+                onDelete={() => removeFilter(c.filterId, c.value)}
                 sx={{ borderColor: 'divider' }}
               />
             ))}
@@ -450,7 +458,60 @@ export function DataTable<T extends MRT_RowData>({
     ),
   });
 
-  return <MaterialReactTable table={table} />;
+  if (!isPhone) return <MaterialReactTable table={table} />;
+
+  return (
+    <>
+      <MobileList<T>
+        rows={rows}
+        getRowId={getRowId}
+        mobileRow={mobileRow}
+        rowActions={rowActions}
+        onRowClick={onRowClick}
+        search={searchInput}
+        onSearch={setSearchInput}
+        searchPlaceholder={searchPlaceholder}
+        chips={activeChips.map((c) => ({
+          key: `${c.filterId}:${c.value}`,
+          label: c.label,
+          onDelete: () => removeFilter(c.filterId, c.value),
+        }))}
+        onClearFilters={() => applyFilters({})}
+        onOpenFilters={filters.length > 0 ? setFilterAnchor : undefined}
+        sortOptions={columns.flatMap((c) =>
+          c.accessorKey && c.enableSorting !== false
+            ? [{ id: String(c.accessorKey), label: c.header }]
+            : [],
+        )}
+        sorting={sorting}
+        onSort={(id) => {
+          setSorting((s) => nextSorting(s, id));
+          setPagination((p) => ({ ...p, pageIndex: 0 }));
+        }}
+        onExport={exportColumns ? handleExport : undefined}
+        exportDisabled={loading || exporting || total === 0}
+        loading={loading}
+        refetching={refetching}
+        error={loadError}
+        filtered={filtered}
+        rangeText={t.common.showingRange(from, to, total)}
+        page={pagination.pageIndex}
+        pageCount={pageCount}
+        onPage={(pageIndex) => setPagination((p) => ({ ...p, pageIndex }))}
+      />
+      <FilterPanel
+        sheet
+        anchorEl={filterAnchor}
+        onClose={() => setFilterAnchor(null)}
+        filters={filters}
+        value={filterState}
+        onApply={(next) => {
+          applyFilters(next);
+          setFilterAnchor(null);
+        }}
+      />
+    </>
+  );
 }
 
 function PrevLabel() {

@@ -276,7 +276,7 @@ export function MachineForm({
         <Box
           sx={{
             position: 'sticky',
-            bottom: 0,
+            bottom: 'var(--bottom-bar, 0px)',
             zIndex: 2,
             display: 'flex',
             justifyContent: 'flex-end',

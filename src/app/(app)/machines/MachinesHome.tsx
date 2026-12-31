@@ -41,6 +41,7 @@ export function MachinesHome({
   return (
     <>
       <PageHeader
+        hideSubtitleOnPhone
         title={M.title}
         subtitle={tab === 'rented' ? H.subtitle : M.subtitle}
         actions={

@@ -213,6 +213,24 @@ export function MachinesTable({
   return (
     <>
       <DataTable<MachineRow>
+        mobileRow={(m) => ({
+          name: m.name,
+          leading: <MachineThumb photoFileId={m.photoFileId} />,
+          title: m.name,
+          lines: [
+            [m.machineNo, m.brand, m.model, m.registrationNo].filter(Boolean).join(' · '),
+            m.status === 'MISSING' || m.status === 'LOST'
+              ? M.lastSeenAt(locationText(m))
+              : locationText(m),
+          ],
+          status: (
+            <>
+              <StatusChip label={M.statuses[m.status]} tone={MACHINE_STATUS_TONE[m.status]} />
+              {m.serviceDue ? <StatusChip label={M.serviceDue} tone="warning" /> : null}
+              {m.waitingToReturn ? <StatusChip label={M.waitingToReturn} tone="warning" /> : null}
+            </>
+          ),
+        })}
         columns={columns}
         fetchPage={listMachinesAction}
         getRowId={(m) => m.id}

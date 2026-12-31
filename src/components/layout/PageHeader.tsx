@@ -7,10 +7,13 @@ export function PageHeader({
   title,
   subtitle,
   actions,
+  hideSubtitleOnPhone,
 }: {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
+  /** List pages drop the description on phones to make room for rows. */
+  hideSubtitleOnPhone?: boolean;
 }) {
   return (
     <Box
@@ -28,7 +31,11 @@ export function PageHeader({
           {title}
         </Typography>
         {subtitle ? (
-          <Typography variant="body1" color="text.secondary" sx={{ mt: 0.25 }}>
+          <Typography
+            variant="body1"
+            color="text.secondary"
+            sx={{ mt: 0.25, display: { xs: hideSubtitleOnPhone ? 'none' : 'block', sm: 'block' } }}
+          >
             {subtitle}
           </Typography>
         ) : null}

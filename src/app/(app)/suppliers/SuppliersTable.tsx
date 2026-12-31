@@ -214,6 +214,7 @@ export function SuppliersTable({
   return (
     <>
       <PageHeader
+        hideSubtitleOnPhone
         title={S.title}
         subtitle={S.subtitle}
         actions={
@@ -223,6 +224,23 @@ export function SuppliersTable({
         }
       />
       <DataTable<SupplierRow>
+        mobileRow={(s) => ({
+          name: s.name,
+          leading: <SupplierAvatar />,
+          title: s.name,
+          lines: [
+            `${s.supplierNo} · ${s.typeName}`,
+            [s.ownerName, s.city].filter(Boolean).join(' · '),
+          ],
+          value: (
+            <MoneyText
+              value={s.owed}
+              color={cmpMoney(s.owed, '0') > 0 ? 'warning.dark' : 'text.secondary'}
+            />
+          ),
+          status: <StatusChip label={S.statuses[s.status]} tone={SUPPLIER_STATUS_TONE[s.status]} />,
+          phone: s.primaryPhone,
+        })}
         columns={columns}
         fetchPage={listSuppliersAction}
         getRowId={(s) => s.id}

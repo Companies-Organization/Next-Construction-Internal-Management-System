@@ -192,6 +192,33 @@ export function RentedMachinesTable({
   return (
     <>
       <DataTable<HireRow>
+        mobileRow={(h) => ({
+          name: h.machineDescription,
+          title: h.machineDescription,
+          lines: [
+            [h.hireNo, h.replaces ? `${H.f.replaces}: ${h.replaces}` : null]
+              .filter(Boolean)
+              .join(' · '),
+            `${h.supplierName} · ${H.rateTypes[h.rateType] ?? h.rateType}`,
+            h.siteName,
+            h.returnedOn
+              ? H.returned.on(formatDate(h.returnedOn))
+              : `${H.f.since}: ${formatDate(h.fromDate)}`,
+          ],
+          value: (
+            <>
+              <MoneyText value={h.charge} strike={h.status === 'VOIDED'} />
+              <Typography component="span" variant="body2" color="text.secondary">
+                {H.f.owed}:{' '}
+                <MoneyText
+                  value={h.owed}
+                  color={cmpMoney(h.owed, '0') > 0 ? 'warning.dark' : 'text.secondary'}
+                />
+              </Typography>
+            </>
+          ),
+          status: <StatusChip label={hireStateLabel(h)} tone={HIRE_STATE_TONE[hireState(h)]} />,
+        })}
         columns={columns}
         fetchPage={listHiresAction}
         getRowId={(h) => h.id}

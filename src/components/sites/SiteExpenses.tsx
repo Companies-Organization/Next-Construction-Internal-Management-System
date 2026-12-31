@@ -245,6 +245,31 @@ export function SiteExpenses({
       ) : null}
 
       <DataTable<ExpenseRow>
+        mobileRow={(e) => ({
+          name: e.expenseNo,
+          title: e.typeName,
+          lines: [
+            `${e.expenseNo} · ${formatDate(e.date)}`,
+            [E.methods[e.method], e.referenceNo].filter(Boolean).join(' · '),
+          ],
+          value: <MoneyText value={e.amount} strike={e.status === 'VOIDED'} />,
+          status: (
+            <StatusChip
+              label={E.statuses[e.status]}
+              tone={e.status === 'VOIDED' ? 'error' : 'success'}
+            />
+          ),
+          extra:
+            e.status === 'VOIDED' ? (
+              <Typography variant="body2" color="error.main">
+                {E.voidedBy(e.voidedByName ?? '', formatDateTime(e.voidedAt), e.voidReason ?? '')}
+              </Typography>
+            ) : e.notes ? (
+              <Typography variant="body2" color="text.secondary">
+                {e.notes}
+              </Typography>
+            ) : null,
+        })}
         columns={columns}
         fetchPage={fetchPage}
         getRowId={(e) => e.id}

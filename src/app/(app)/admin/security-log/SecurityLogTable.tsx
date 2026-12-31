@@ -132,8 +132,19 @@ export function SecurityLogTable({
   );
   return (
     <>
-      <PageHeader title={L.title} subtitle={L.subtitle} />
+      <PageHeader hideSubtitleOnPhone title={L.title} subtitle={L.subtitle} />
       <DataTable<AuditLogRow>
+        mobileRow={(r) => ({
+          name: r.userName || L.system,
+          title: r.userName || L.system,
+          lines: [formatDateTime(r.at), [r.entityType, r.ip].filter(Boolean).join(' · ')],
+          status: <StatusChip label={label(r.action)} tone={tone(r)} />,
+          extra: r.details ? (
+            <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+              {r.details}
+            </Typography>
+          ) : null,
+        })}
         columns={columns}
         fetchPage={listAuditLogAction}
         getRowId={(r) => r.id}

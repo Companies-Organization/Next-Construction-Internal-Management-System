@@ -22,6 +22,7 @@ export function DeliveriesPage({
   return (
     <>
       <PageHeader
+        hideSubtitleOnPhone
         title={DL.title}
         subtitle={DL.subtitle}
         actions={

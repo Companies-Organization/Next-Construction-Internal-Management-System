@@ -177,8 +177,35 @@ export function PaymentRequestsTable() {
 
   return (
     <>
-      <PageHeader title={S.title} subtitle={S.subtitle} />
+      <PageHeader hideSubtitleOnPhone title={S.title} subtitle={S.subtitle} />
       <DataTable<PaymentRequestRow>
+        mobileRow={(r) => ({
+          name: r.clientName,
+          title: r.clientName,
+          lines: [
+            `${r.siteNo} · ${r.siteName}`,
+            [formatDate(r.paymentDate), t.sites.payments.methods[r.method], r.referenceNo]
+              .filter(Boolean)
+              .join(' · '),
+            r.forLabel,
+            `${S.sent}: ${formatDateTime(r.createdAt)}`,
+            r.status === 'APPROVED' ? r.receiptNo : null,
+          ],
+          value: <MoneyText value={r.amount} />,
+          status: <StatusChip label={S.statuses[r.status]} tone={TONE[r.status]} />,
+          extra: (
+            <>
+              {r.status === 'REJECTED' && r.rejectReason ? (
+                <Typography variant="body2" color="text.secondary">
+                  {S.rejectedBecause(r.rejectReason)}
+                </Typography>
+              ) : null}
+              <Button size="small" href={fileUrl(r.slipFileId)} target="_blank" rel="noopener">
+                {S.viewSlip}
+              </Button>
+            </>
+          ),
+        })}
         columns={columns}
         fetchPage={listPaymentRequestsAction}
         getRowId={(r) => r.id}

@@ -190,6 +190,34 @@ export function DeliveriesTable({
   ];
   return (
     <DataTable<DeliveryRow>
+      mobileRow={(d) => ({
+        name: d.deliveryNo,
+        title: d.deliveryNo,
+        lines: [
+          [formatDate(d.deliveryDate), d.billNo].filter(Boolean).join(' · '),
+          fixed?.id === 'supplierId' ? null : d.supplierName,
+          fixed?.id === 'siteId' ? null : d.siteName,
+          fixed ? d.items : null,
+        ],
+        value: (
+          <>
+            <MoneyText value={d.total} strike={d.status === 'VOIDED'} />
+            <Typography component="span" variant="body2" color="text.secondary">
+              {DL.f.balance}:{' '}
+              <MoneyText
+                value={d.balance}
+                color={cmpMoney(d.balance, '0') > 0 ? 'warning.dark' : 'text.secondary'}
+              />
+            </Typography>
+          </>
+        ),
+        status:
+          d.status === 'VOIDED' ? (
+            <StatusChip label={DL.statuses.VOIDED} tone="neutral" />
+          ) : (
+            <StatusChip label={DL.payStatuses[d.payStatus]} tone={PAY_TONE[d.payStatus]} />
+          ),
+      })}
       columns={columns}
       fetchPage={fetchPage}
       getRowId={(d) => d.id}

@@ -1,4 +1,5 @@
 'use client';
+import { PersonAvatar } from '@/components/PersonAvatar';
 import Add from '@mui/icons-material/Add';
 import BlockOutlined from '@mui/icons-material/BlockOutlined';
 import CheckCircleOutlineOutlined from '@mui/icons-material/CheckCircleOutlineOutlined';
@@ -207,6 +208,7 @@ export function UsersTable({ currentUserId }: { currentUserId: string }) {
   return (
     <>
       <PageHeader
+        hideSubtitleOnPhone
         title={t.users.title}
         subtitle={t.users.subtitle}
         actions={
@@ -220,6 +222,18 @@ export function UsersTable({ currentUserId }: { currentUserId: string }) {
         }
       />
       <DataTable<UserRow>
+        mobileRow={(u) => ({
+          name: u.fullName,
+          leading: <PersonAvatar name={u.fullName} />,
+          title: u.fullName,
+          lines: [
+            `${u.username} · ${ROLE_LABELS[u.role]}`,
+            u.email,
+            `${t.users.lastLogin}: ${u.lastLoginAt ? formatDateTime(u.lastLoginAt) : t.common.never}`,
+          ],
+          status: <StatusCell u={u} />,
+          phone: u.phone,
+        })}
         columns={columns}
         fetchPage={listUsersAction}
         getRowId={(u) => u.id}

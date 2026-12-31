@@ -201,8 +201,25 @@ export function DocumentsTable({ clients }: { clients: { value: string; label: s
 
   return (
     <>
-      <PageHeader title={S.title} subtitle={S.subtitle} actions={<NewDocumentMenu />} />
+      <PageHeader
+        hideSubtitleOnPhone
+        title={S.title}
+        subtitle={S.subtitle}
+        actions={<NewDocumentMenu />}
+      />
       <DataTable<DocumentRow>
+        mobileRow={(d) => ({
+          name: d.title,
+          title: d.title,
+          lines: [
+            `${d.ref || S.statuses.DRAFT} · ${S.types[d.type]}`,
+            [d.toName, d.issueDate ? formatDateValue(d.issueDate) : null]
+              .filter(Boolean)
+              .join(' · '),
+          ],
+          value: <MoneyText value={d.total} strike={d.status === 'VOIDED'} />,
+          status: <StatusChip label={S.statuses[d.status]} tone={DOCUMENT_STATUS_TONE[d.status]} />,
+        })}
         columns={columns}
         fetchPage={listDocumentsAction}
         getRowId={(d) => d.id}

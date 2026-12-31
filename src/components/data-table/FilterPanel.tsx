@@ -3,6 +3,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Checkbox from '@mui/material/Checkbox';
+import Drawer from '@mui/material/Drawer';
 import Chip from '@mui/material/Chip';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
@@ -42,6 +43,8 @@ interface FilterPanelProps {
   filters: FilterDef[];
   value: FilterState;
   onApply: (next: FilterState) => void;
+  /** Phones: a sheet from the bottom instead of a popover. */
+  sheet?: boolean;
 }
 
 /** Filter popover: a checkbox list per facet, Reset and Apply. */
@@ -56,6 +59,7 @@ function FilterPanelOpen({
   filters,
   value,
   onApply,
+  sheet,
 }: FilterPanelProps & { anchorEl: HTMLElement }) {
   const [draft, setDraft] = useState<FilterState>(value);
 
@@ -74,21 +78,8 @@ function FilterPanelOpen({
       return { ...d, [id]: cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v] };
     });
 
-  return (
-    <Popover
-      open
-      anchorEl={anchorEl}
-      onClose={onClose}
-      anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-      slotProps={{
-        paper: {
-          sx: { width: 300, maxWidth: 'calc(100vw - 32px)', mt: 1 },
-          role: 'dialog',
-          'aria-label': t.common.filter,
-        },
-      }}
-    >
+  const body = (
+    <>
       <Box
         sx={{
           display: 'flex',
@@ -111,7 +102,16 @@ function FilterPanelOpen({
           <CloseIcon sx={{ fontSize: 16 }} />
         </IconButton>
       </Box>
-      <Box sx={{ maxHeight: 420, overflowY: 'auto', px: 2, py: 1.5, display: 'grid', gap: 2 }}>
+      <Box
+        sx={{
+          maxHeight: sheet ? '55dvh' : 420,
+          overflowY: 'auto',
+          px: 2,
+          py: 1.5,
+          display: 'grid',
+          gap: 2,
+        }}
+      >
         {filters.map((f) => {
           const selected = draft[f.id] ?? [];
           if (f.kind === 'dateRange') {
@@ -215,6 +215,35 @@ function FilterPanelOpen({
           {t.common.apply}
         </Button>
       </Box>
+    </>
+  );
+  const paperProps = { role: 'dialog', 'aria-label': t.common.filter };
+
+  if (sheet) {
+    return (
+      <Drawer
+        anchor="bottom"
+        open
+        onClose={onClose}
+        slotProps={{ paper: { ...paperProps, sx: { borderRadius: '20px 20px 0 0' } } }}
+      >
+        {body}
+      </Drawer>
+    );
+  }
+
+  return (
+    <Popover
+      open
+      anchorEl={anchorEl}
+      onClose={onClose}
+      anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+      transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+      slotProps={{
+        paper: { ...paperProps, sx: { width: 300, maxWidth: 'calc(100vw - 32px)', mt: 1 } },
+      }}
+    >
+      {body}
     </Popover>
   );
 }

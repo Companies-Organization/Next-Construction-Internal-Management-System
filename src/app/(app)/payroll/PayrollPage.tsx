@@ -143,6 +143,29 @@ function RunsTable() {
   ];
   return (
     <DataTable<PayRunRow>
+      mobileRow={(r) => ({
+        name: r.payRunNo,
+        title: r.payRunNo,
+        lines: [period(r), `${P.f.employees}: ${r.employees}`],
+        value: (
+          <>
+            <MoneyText value={r.netPay} strike={r.status === 'CANCELLED'} />
+            <Typography component="span" variant="body2" color="text.secondary">
+              {P.f.balance}:{' '}
+              <MoneyText
+                value={r.balance}
+                color={r.status === 'ACTIVE' && r.balance !== '0.00' ? 'warning.dark' : undefined}
+              />
+            </Typography>
+          </>
+        ),
+        status:
+          r.status === 'CANCELLED' ? (
+            <StatusChip label={P.runStatuses.CANCELLED} tone={RUN_TONE.CANCELLED} />
+          ) : (
+            <StatusChip label={P.payStatuses[r.payStatus]} tone={PAY_TONE[r.payStatus]} />
+          ),
+      })}
       columns={columns}
       fetchPage={listPayRunsAction}
       getRowId={(r) => r.id}
@@ -260,6 +283,16 @@ function AdvancesTable({ reloadKey, onChanged }: { reloadKey: number; onChanged:
   return (
     <>
       <DataTable<AdvanceRow>
+        mobileRow={(a) => ({
+          name: a.advanceNo,
+          title: a.employeeName,
+          lines: [
+            `${a.advanceNo} · ${formatDate(a.date)}`,
+            [METHODS[a.method], a.referenceNo].filter(Boolean).join(' · '),
+          ],
+          value: <MoneyText value={a.amount} strike={a.status === 'VOIDED'} />,
+          status: <StatusChip label={P.paymentStatuses[a.status]} tone={PAYMENT_TONE[a.status]} />,
+        })}
         columns={columns}
         fetchPage={listAdvancesAction}
         getRowId={(a) => a.id}
@@ -296,6 +329,7 @@ export function PayrollPage() {
   return (
     <>
       <PageHeader
+        hideSubtitleOnPhone
         title={P.title}
         subtitle={P.subtitle}
         actions={
