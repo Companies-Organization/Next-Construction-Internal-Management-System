@@ -117,7 +117,7 @@ docker compose -f docker-compose.prod.yml up -d app            # listens on 127.
 Back up before each deploy: `docker compose -f docker-compose.prod.yml exec -T db pg_dump -U nextcon -Fc nextcon > backups/prod-$(date +%F).dump`.
 
 - The image runs the standalone server as a non-root user, with a `/api/health` health check and uploads in the `/app/storage` volume. Configuration comes from the environment at run time, so one image serves every environment.
-- Put one reverse proxy (Caddy/Nginx) in front for HTTPS; it must set `X-Forwarded-For`.
+- Nginx (in `docker-compose.prod.yml`) serves HTTPS; see `deploy/NGINX-DOCKER-EC2.md`.
 - Running more than one app server: give them the same `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` (`openssl rand -base64 32`).
 - `src/instrumentation.ts` checks the configuration at start-up (a missing setting stops the server with a clear message) and logs every unhandled server error as one JSON line with the "Reference" users see on the error page.
 - Real-user Core Web Vitals (LCP, INP, CLS…) are logged as `web-vital` JSON lines.

@@ -16,6 +16,7 @@ import { MachineForm } from './(app)/machines/MachineForm';
 import { SiteForm } from './(app)/sites/SiteForm';
 import { SupplierForm } from './(app)/suppliers/SupplierForm';
 import { LoginForm } from './(auth)/login/LoginForm';
+import type * as ReactHookForm from 'react-hook-form';
 
 /** The react-hook-form control of every form rendered below. */
 const seen = vi.hoisted(() => ({
@@ -23,7 +24,7 @@ const seen = vi.hoisted(() => ({
 }));
 
 vi.mock('react-hook-form', async (importOriginal) => {
-  const real = await importOriginal<typeof import('react-hook-form')>();
+  const real = await importOriginal<typeof ReactHookForm>();
   const useForm: typeof real.useForm = (options) => {
     const form = real.useForm(options);
     seen.controls.push(form.control as unknown as (typeof seen.controls)[number]);

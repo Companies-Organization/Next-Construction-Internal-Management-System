@@ -1,13 +1,13 @@
 # Production: one server, run by hand by the owner. Settings come from .env.production
-# (copy .env.production.example). Put a reverse proxy (Caddy/Nginx) in front for HTTPS;
-# the app only listens on 127.0.0.1:3000.
+# (copy .env.production.example). The nginx service serves HTTPS on 80/443 and passes requests
+# to the app; the app itself only listens on 127.0.0.1:3000. Full guide: deploy/NGINX-DOCKER-EC2.md
 #
 #   export DEPLOYMENT_ID=$(git rev-parse --short HEAD)
 #   docker compose -f docker-compose.prod.yml --profile tools build
 #   docker compose -f docker-compose.prod.yml up -d db
 #   docker compose -f docker-compose.prod.yml run --rm migrate      # every deploy
 #   docker compose -f docker-compose.prod.yml run --rm seed         # first time only
-#   docker compose -f docker-compose.prod.yml up -d app
+#   docker compose -f docker-compose.prod.yml up -d app nginx
 #
 # Backup:  docker compose -f docker-compose.prod.yml exec -T db pg_dump -U nextcon -Fc nextcon > backups/prod-$(date +%F).dump
 name: nextcon-prod
@@ -73,6 +73,32 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: nextcon-nginx
+    environment:
+      SERVER_NAME: app.nextconstruction.lk
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./deploy/nginx/templates:/etc/nginx/templates:ro
+      - nextcon_letsencrypt:/etc/letsencrypt:ro
+      - nextcon_certbot_www:/var/www/certbot:ro
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  # Let's Encrypt certificates (EC2 only). First certificate and renewals: see the guide.
+  certbot:
+    image: certbot/certbot:latest
+    volumes:
+      - nextcon_letsencrypt:/etc/letsencrypt
+      - nextcon_certbot_www:/var/www/certbot
+    profiles: [certbot]
+
 volumes:
   nextcon_pg_prod:
   nextcon_storage:
+  nextcon_letsencrypt:
+  nextcon_certbot_www:

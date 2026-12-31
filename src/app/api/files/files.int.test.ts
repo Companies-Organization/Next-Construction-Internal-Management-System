@@ -12,6 +12,7 @@ import { createProgress } from '@/server/services/site-progress.service';
 import { openTestDb } from '@/test/db';
 import { addFile } from '@/test/portal-fixture';
 import { dropWorkFixture, makeWorkFixture, type WorkFixture } from '@/test/work-fixture';
+import type * as StorageModule from '@/server/storage/storage';
 
 const session = vi.hoisted(() => ({ current: null as SessionUser | null }));
 vi.mock('@/server/auth/session', () => ({
@@ -21,7 +22,7 @@ vi.mock('@/server/auth/session', () => ({
 vi.mock('@/server/db/data-source', () => ({ getDataSource: async () => ds }));
 const missing = vi.hoisted(() => ({ current: false }));
 vi.mock('@/server/storage/storage', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@/server/storage/storage')>();
+  const real = await importOriginal<typeof StorageModule>();
   return {
     ...real,
     storage: () => ({

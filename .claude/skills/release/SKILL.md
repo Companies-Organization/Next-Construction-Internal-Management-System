@@ -27,7 +27,7 @@ anything for production, never reads `.env.production`, never pushes, never comm
 
 1. Install Docker; clone the repo; `cp .env.production.example .env.production`, fill in every
    `CHANGE_ME` (keys: `npm run keys:generate -- --print` on any machine), `chmod 600`.
-2. Reverse proxy (Caddy/Nginx) for HTTPS to `127.0.0.1:3000`; it must set `X-Forwarded-For`.
+2. Nginx runs in `docker-compose.prod.yml` (service `nginx`, certbot for Let's Encrypt). Full steps, including a test on the Mac first: `deploy/NGINX-DOCKER-EC2.md`. URL: https://app.nextconstruction.lk.
 3. Run the deploy commands below, plus `run --rm seed` once for the first admin.
 
 ## Deploy (owner, from `docker-compose.prod.yml`)

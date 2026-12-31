@@ -6,8 +6,8 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: nextcon
-      POSTGRES_USER: nextcon
-      POSTGRES_PASSWORD: nextcon_dev_password
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
       TZ: Asia/Colombo
       PGTZ: Asia/Colombo
     ports:
