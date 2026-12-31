@@ -3,11 +3,11 @@
 .env.*
 .claude
 .idea
-node_modules
-.next
-coverage
-storage
-storage-test
-backups
+/node_modules
+/.next
+/coverage
+/storage
+/storage-test
+/backups
 deploy/nginx/certs-local
 *.pem

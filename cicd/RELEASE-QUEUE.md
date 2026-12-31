@@ -23,12 +23,12 @@ Entry format:
 ## 2026-12-31 Vercel project settings (size M)
 
 - Work folder: .claude/work/2026-12-31-vercel-deploy/ (deploy.sh, run by the owner)
-- Files: vercel.json (region sin1), .vercelignore, .gitignore (.vercel)
+- Files: vercel.json (nextjs, region sin1), .vercelignore, .gitignore (.vercel)
 - Migration: none
-- Env changes: APP_URL and STORAGE_DRIVER set in Vercel; deploy.sh sets the secrets
-- Review: script rehearsed with stand-in commands; no live deploy yet
+- Env changes: all production variables set in Vercel
+- Review: deployed 2026-12-31; health and sign-in pages PASS; signed-in use and uploads not tested
 - Suggested commit message: Add Vercel settings
-- Status: waiting for owner to run deploy.sh and commit
+- Status: live; waiting for commit
 
 ## 2026-12-31 Encrypted backup to Google Drive (size L)
 
